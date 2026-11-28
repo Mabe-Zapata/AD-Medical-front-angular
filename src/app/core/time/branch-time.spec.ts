@@ -5,8 +5,7 @@ import {
   formatBranchTime,
   formatBranchTimeRange,
   isPastUtc,
-  toBranchTime,
-} from './branch-time';
+  toBranchTime, startOfBranchDayMillis } from './branch-time';
 
 describe('branch-time', () => {
   it('converts UTC instant to UTC-5 branch time components', () => {
@@ -49,5 +48,15 @@ describe('branch-time', () => {
     const ref = new Date('2026-11-16T12:00:00Z').getTime();
     expect(isPastUtc('2026-11-16T11:00:00Z', ref)).toBe(true);
     expect(isPastUtc('2026-11-16T13:00:00Z', ref)).toBe(false);
+  });
+});
+
+describe('startOfBranchDayMillis', () => {
+  it('starts the branch day at 05:00 UTC (00:00 at UTC-5)', () => {
+    expect(startOfBranchDayMillis(Date.parse('2026-11-10T12:00:00Z'))).toBe(Date.parse('2026-11-10T05:00:00Z'));
+  });
+
+  it('still counts the previous branch day before 05:00 UTC', () => {
+    expect(startOfBranchDayMillis(Date.parse('2026-11-10T04:59:00Z'))).toBe(Date.parse('2026-11-09T05:00:00Z'));
   });
 });
