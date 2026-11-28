@@ -78,8 +78,8 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
       border-top: 1px solid var(--blue-soft);
       display: grid;
       gap: 12px 20px;
-      grid-template-columns: 170px minmax(0, 1fr);
-      padding: 16px 0;
+      grid-template-columns: 150px minmax(0, 1fr);
+      padding: 18px 0;
     }
     .day-row:first-child {
       border-top: 0;
@@ -87,7 +87,7 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
     }
     .day-name {
       font-weight: 800;
-      padding-top: 10px;
+      padding-top: 2px;
     }
     .day-name small {
       display: block;
@@ -97,28 +97,39 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
     }
     .day-blocks {
       display: grid;
-      gap: 10px;
+      gap: 14px;
       justify-items: start;
     }
     .block-row {
-      align-items: end;
+      align-items: flex-end;
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 12px;
     }
     .block-row .field {
       min-width: 130px;
     }
     .block-row .btn {
-      margin-bottom: 1px;
+      height: 40px;
+    }
+    .day-actions {
+      align-items: center;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .empty-day {
+      color: var(--muted);
+      font-size: 14px;
+      margin: 0;
     }
     .block-wrap {
       display: grid;
       gap: 4px;
     }
     .block-separator {
+      align-self: center;
       color: var(--muted);
-      padding-bottom: 12px;
     }
     .summary {
       display: grid;
@@ -172,7 +183,7 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
         <div class="hours-layout">
           <section class="card stack">
             <div class="stack" style="gap: 6px">
-              <h2>Horario que vas a tener</h2>
+              <h2>{{ heading() }}</h2>
               <p class="muted small intro">
                 Aplica desde el <strong>{{ effectiveLabel() }}</strong>. La semana en curso y las ya planificadas no cambian.
               </p>
@@ -190,6 +201,7 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
                   </div>
 
                   <div class="day-blocks">
+                    @if (editing()) {
                     @for (item of blocksOf(day.index); track item.index) {
                       <div class="block-wrap">
                       <div class="block-row">
@@ -229,10 +241,10 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
                       }
                       </div>
                     } @empty {
-                      <span class="muted small">No atiendes este día.</span>
+                      <span class="empty-day">No atiendes este día.</span>
                     }
 
-                    <div class="row">
+                    <div class="day-actions">
                       @if (countOf(day.index) < maxBlocks) {
                         <button type="button" class="btn btn--small" (click)="add(day.index)">
                           + Agregar bloque
@@ -247,6 +259,16 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
                         </button>
                       }
                     </div>
+                    } @else {
+                      @for (item of blocksOf(day.index); track item.index) {
+                        <span>{{ item.block.start }} a {{ item.block.end }}</span>
+                      } @empty {
+                        <span class="empty-day">No atiendes este día.</span>
+                      }
+                      <div class="day-actions">
+                        <button type="button" class="btn btn--small" (click)="modify()">Modificar bloque</button>
+                      </div>
+                    }
                   </div>
                 </li>
               }
@@ -258,6 +280,7 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
             @if (saveError(); as message) {
               <app-banner tone="danger">{{ message }}</app-banner>
             }
+            @if (editing()) {
             <div class="row">
               <button type="button" class="btn btn--primary" (click)="save()" [disabled]="saving() || !canSave()">
                 {{ saving() ? 'Guardando…' : 'Guardar horario' }}
@@ -270,6 +293,7 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
               <p class="muted small">Agrega al menos un bloque para poder guardar.</p>
             } @else if (!hasChanges()) {
               <p class="muted small">No hay cambios que guardar.</p>
+            }
             }
           </section>
 
@@ -324,6 +348,19 @@ export class MyWorkHoursPage {
   /** The schedule as the server has it, to discard edits back to. */
   /** The schedule the server has; the form returns to it when the doctor discards changes. */
   private readonly savedBlocks = signal<readonly WorkBlock[]>([]);
+  /** Next week's hours are confirmed once the administrator generates its slots. */
+  protected readonly nextConfirmed = signal(false);
+  /** Confirmed hours are read-only until the doctor chooses to modify them. */
+  protected readonly modifying = signal(false);
+  protected readonly hasSavedNext = computed(() => this.savedBlocks().length > 0);
+  protected readonly editing = computed(() => !this.nextConfirmed() || this.modifying());
+  protected readonly heading = computed(() =>
+    !this.hasSavedNext()
+      ? 'Horario que vas a tener'
+      : this.nextConfirmed()
+        ? 'Horario confirmado'
+        : 'Horario por confirmar',
+  );
   protected readonly problem = computed(() => scheduleProblem(this.blocks()));
   protected readonly hasChanges = computed(
     () => blockKey(this.blocks()) !== blockKey(this.savedBlocks()),
@@ -403,6 +440,10 @@ export class MyWorkHoursPage {
     );
   }
 
+  protected modify(): void {
+    this.modifying.set(true);
+  }
+
   protected async discard(): Promise<void> {
     const choice = await Swal.fire({
       icon: 'warning',
@@ -416,6 +457,7 @@ export class MyWorkHoursPage {
     if (!choice.isConfirmed) return;
     this.saveError.set(null);
     this.blocks.set([...this.savedBlocks()]);
+    this.modifying.set(false);
   }
 
   protected async save(): Promise<void> {
@@ -453,5 +495,7 @@ export class MyWorkHoursPage {
     this.current.set(hours.current);
     this.savedBlocks.set([...hours.next]);
     this.blocks.set([...hours.next]);
+    this.nextConfirmed.set(hours.nextConfirmed);
+    this.modifying.set(false);
   }
 }

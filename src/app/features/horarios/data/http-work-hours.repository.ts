@@ -24,6 +24,7 @@ interface HoursDto {
   vigente_desde: string;
   actual: BlockDto[];
   proximo: BlockDto[];
+  proximo_confirmado: boolean;
 }
 
 interface ProposalDto {
@@ -48,6 +49,7 @@ const toHours = (dto: HoursDto): DoctorHours => ({
   effectiveFrom: dto.vigente_desde,
   current: dto.actual.map(toBlock),
   next: dto.proximo.map(toBlock),
+  nextConfirmed: dto.proximo_confirmado,
 });
 
 /** Talks to /api/v1 for the doctor's own hours and the administrator's planning. */
