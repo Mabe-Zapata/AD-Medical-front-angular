@@ -34,11 +34,13 @@ describe('HttpWorkHoursRepository', () => {
       vigente_desde: '2026-11-30',
       actual: [{ dia_semana: 0, inicio: '08:00', fin: '10:00' }],
       proximo: [{ dia_semana: 0, inicio: '14:00', fin: '16:00' }],
+      proximo_confirmado: true,
     });
 
     const hours = await pending;
 
     expect(hours.effectiveFrom).toBe('2026-11-30');
+    expect(hours.nextConfirmed).toBe(true);
     expect(hours.current).toEqual([{ dayOfWeek: 0, start: '08:00', end: '10:00' }]);
     expect(hours.next).toEqual([{ dayOfWeek: 0, start: '14:00', end: '16:00' }]);
   });
@@ -48,7 +50,7 @@ describe('HttpWorkHoursRepository', () => {
     const request = http.expectOne({ method: 'PUT', url: `${BASE}/me/horario-trabajo` });
 
     expect(request.request.body).toEqual({ bloques: [{ dia_semana: 2, inicio: '12:00', fin: '13:00' }] });
-    request.flush({ vigente_desde: '2026-11-30', actual: [], proximo: [] });
+    request.flush({ vigente_desde: '2026-11-30', actual: [], proximo: [], proximo_confirmado: false });
     await pending;
   });
 
