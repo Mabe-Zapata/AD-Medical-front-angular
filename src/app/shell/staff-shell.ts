@@ -73,7 +73,7 @@ import { visibleModules } from './app-modules';
                 }
               </div>
               <a class="btn btn--small" routerLink="/cuenta" role="menuitem" (click)="open.set(false)">
-                Mi cuenta
+                Mi perfil
               </a>
               <button class="btn btn--small" type="button" role="menuitem" (click)="signOut()">
                 Cerrar sesión
