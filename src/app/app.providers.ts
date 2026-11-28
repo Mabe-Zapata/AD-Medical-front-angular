@@ -76,6 +76,7 @@ import { CancelDoctorAppointment } from './features/agenda/domain/usecases/cance
 import { ListAgenda } from './features/agenda/domain/usecases/list-agenda';
 import { ListCancellationCandidates } from './features/agenda/domain/usecases/list-cancellation-candidates';
 import { OpenConsultation } from './features/agenda/domain/usecases/open-consultation';
+import { ChangePassword } from './features/auth/domain/usecases/change-password';
 import { HttpKnowledgeRepository } from './features/knowledge/data/http-knowledge.repository';
 import { HttpWorkHoursRepository } from './features/horarios/data/http-work-hours.repository';
 import { WorkHoursRepository } from './features/horarios/domain/ports/work-hours.repository';
@@ -121,6 +122,10 @@ export const appProviders: Provider[] = [
   { provide: SessionStore, useClass: BrowserSessionStore },
   { provide: SignIn, useFactory: () => new SignIn(inject(AuthRepository), inject(SessionStore)) },
   { provide: SignOut, useFactory: () => new SignOut(inject(SessionStore)) },
+  {
+    provide: ChangePassword,
+    useFactory: () => new ChangePassword(inject(AuthRepository)),
+  },
   { provide: RestoreSession, useFactory: () => new RestoreSession(inject(SessionStore)) },
 
   // knowledge
