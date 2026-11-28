@@ -51,6 +51,26 @@ export class HttpUsersRepository extends UsersRepository {
     return response.id;
   }
 
+  async updateUser(id: string, user: NewUser): Promise<UserSummary> {
+    const dto = await this.call(this.http.put<UserDto>(`${this.base}/${encodeURIComponent(id)}`, {
+      email: user.email, first_name: user.firstName, last_name: user.lastName, roles: user.roles,
+      ...(user.professionalRegistration?.trim()
+        ? { registro_profesional: user.professionalRegistration.trim() } : {}),
+    }));
+    return this.fromDto(dto);
+  }
+
+  async setActive(id: string, active: boolean): Promise<UserSummary> {
+    return this.fromDto(await this.call(this.http.patch<UserDto>(
+      `${this.base}/${encodeURIComponent(id)}/status`, { activo: active },
+    )));
+  }
+
+  private fromDto(u: UserDto): UserSummary {
+    return { id: u.id, email: u.email, firstName: u.nombres, lastName: u.apellidos,
+      active: u.activo, roles: u.roles };
+  }
+
   private async call<T>(request: Observable<T>): Promise<T> {
     try {
       return await firstValueFrom(request);

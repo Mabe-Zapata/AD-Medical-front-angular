@@ -12,7 +12,7 @@ export const environment = {
   appEnv: runtimeEnv?.['APP_ENV'] ?? "development",
   apiBaseUrl: runtimeEnv?.['API_BASE_URL'] ?? "/api/v1",
   apiProxyTarget: runtimeEnv?.['API_PROXY_TARGET'] ?? "http://localhost:5000",
-  patientPortalUrl: runtimeEnv?.['PATIENT_PORTAL_URL'] ?? "http://localhost:4300",
+  patientPortalUrl: runtimeEnv?.['PATIENT_PORTAL_URL'] ?? "http://localhost:8081",
   defaultSourceId: runtimeEnv?.['DEFAULT_SOURCE_ID'] ?? "f0000000-0000-4000-8000-000000000001",
   branchUtcOffsetHours: Number(runtimeEnv?.['BRANCH_UTC_OFFSET'] ?? "-5"),
 };
