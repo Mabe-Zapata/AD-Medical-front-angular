@@ -9,6 +9,7 @@ import {
   NewAnalyte,
   NewReference,
   NewRule,
+  ReferenceDetail,
   ReferenceDraft,
   ReferenceRange,
   RuleDraft,
@@ -36,6 +37,13 @@ interface ReferenceDto {
   contexto: string | null;
   fecha_inicio: string;
   fecha_fin: string | null;
+}
+
+interface ReferenceDetailDto extends ReferenceDto {
+  estado: 'BORRADOR' | 'VALIDADA';
+  analito: { nombre: string; unidad: string | null };
+  fuente: { codigo: string; nombre: string; organizacion: string | null; url: string | null };
+  validado_en: string | null;
 }
 
 interface RuleRowDto {
@@ -129,6 +137,35 @@ export class HttpKnowledgeRepository extends KnowledgeRepository {
       }),
     );
     return response.id;
+  }
+
+  async getReference(referenceId: string): Promise<ReferenceDetail> {
+    const r = await this.call(
+      this.http.get<ReferenceDetailDto>(`${this.base}/references/${referenceId}`),
+    );
+    return {
+      id: r.id,
+      version: r.version,
+      state: r.estado,
+      analyteName: r.analito.nombre,
+      analyteUnit: r.analito.unidad,
+      sourceCode: r.fuente.codigo,
+      sourceName: r.fuente.nombre,
+      sourceOrganization: r.fuente.organizacion,
+      sourceUrl: r.fuente.url,
+      unit: r.unidad,
+      min: r.minimo,
+      max: r.maximo,
+      sex: r.sexo,
+      minAgeDays: r.edad_min_dias,
+      maxAgeDays: r.edad_max_dias,
+      method: r.metodo,
+      sampleType: r.tipo_muestra,
+      context: r.contexto,
+      startDate: r.fecha_inicio,
+      endDate: r.fecha_fin,
+      validatedAt: r.validado_en,
+    };
   }
 
   async validateReference(referenceId: string): Promise<void> {

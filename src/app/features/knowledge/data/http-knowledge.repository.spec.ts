@@ -223,4 +223,51 @@ describe('HttpKnowledgeRepository', () => {
 
     expect(await result).toBe(3);
   });
+
+  it('reads one reference with its analyte, source and validation date', async () => {
+    const result = repository.getReference('r1');
+    http.expectOne('/api/v1/knowledge/references/r1').flush({
+      id: 'r1',
+      version: 2,
+      unidad: 'g/dL',
+      minimo: 12,
+      maximo: 16,
+      sexo: 'Mujeres',
+      edad_min_dias: 6570,
+      edad_max_dias: null,
+      metodo: null,
+      tipo_muestra: 'Sangre total',
+      contexto: null,
+      fecha_inicio: '2024-01-01',
+      fecha_fin: null,
+      estado: 'VALIDADA',
+      analito: { nombre: 'Hemoglobina', unidad: 'g/dL' },
+      fuente: { codigo: 'NHANES', nombre: 'NHANES 2021-2023', organizacion: 'CDC', url: null },
+      validado_en: '2026-11-28T20:15:00+00:00',
+    });
+
+    expect(await result).toEqual({
+      id: 'r1',
+      version: 2,
+      state: 'VALIDADA',
+      analyteName: 'Hemoglobina',
+      analyteUnit: 'g/dL',
+      sourceCode: 'NHANES',
+      sourceName: 'NHANES 2021-2023',
+      sourceOrganization: 'CDC',
+      sourceUrl: null,
+      unit: 'g/dL',
+      min: 12,
+      max: 16,
+      sex: 'Mujeres',
+      minAgeDays: 6570,
+      maxAgeDays: null,
+      method: null,
+      sampleType: 'Sangre total',
+      context: null,
+      startDate: '2024-01-01',
+      endDate: null,
+      validatedAt: '2026-11-28T20:15:00+00:00',
+    });
+  });
 });

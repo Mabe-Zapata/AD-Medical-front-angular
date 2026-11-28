@@ -3,9 +3,10 @@ import { provideRouter } from '@angular/router';
 
 import { AppError } from '../../../../core/domain/app-error';
 import { SessionState } from '../../../auth/presentation/session.state';
-import { Analyte, Draft } from '../../domain/entities/knowledge';
+import { Analyte, Draft, ReferenceDetail } from '../../domain/entities/knowledge';
 import {
   CreateAnalyte,
+  GetReference,
   ListAnalytes,
   ListDrafts,
   ValidateReference,
@@ -81,10 +82,35 @@ describe('AnalytesPage', () => {
   });
 });
 
+const detail: ReferenceDetail = {
+  id: 'r1',
+  version: 1,
+  state: 'BORRADOR',
+  analyteName: 'Hemoglobina',
+  analyteUnit: 'g/dL',
+  sourceCode: 'NHANES',
+  sourceName: 'NHANES 2021-2023',
+  sourceOrganization: 'CDC',
+  sourceUrl: null,
+  unit: 'g/dL',
+  min: 12,
+  max: 16,
+  sex: 'Mujeres',
+  minAgeDays: 6570,
+  maxAgeDays: null,
+  method: null,
+  sampleType: 'Sangre total',
+  context: null,
+  startDate: '2024-01-01',
+  endDate: null,
+  validatedAt: null,
+};
+
 describe('DraftsPage', () => {
   const validateReference = { execute: vi.fn() };
   const validateRule = { execute: vi.fn() };
   const listDrafts = { execute: vi.fn() };
+  const getReference = { execute: vi.fn() };
 
   function setup(...granted: string[]) {
     TestBed.configureTestingModule({
@@ -93,6 +119,7 @@ describe('DraftsPage', () => {
         { provide: ValidateReference, useValue: validateReference },
         { provide: ValidateRule, useValue: validateRule },
         { provide: ListDrafts, useValue: listDrafts },
+        { provide: GetReference, useValue: getReference },
       ],
     });
     TestBed.inject(DraftsState).add({
@@ -111,19 +138,64 @@ describe('DraftsPage', () => {
     validateRule.execute.mockReset();
     listDrafts.execute.mockReset();
     listDrafts.execute.mockResolvedValue([]);
+    getReference.execute.mockReset();
+    getReference.execute.mockResolvedValue(detail);
   });
 
-  it('lets a doctor validate a draft', async () => {
+  function clickFirstButton(el: HTMLElement) {
+    el.querySelector<HTMLButtonElement>('tbody button')!.click();
+  }
+
+  function confirmButton(el: HTMLElement) {
+    return [...el.querySelectorAll<HTMLButtonElement>('app-reference-review button')].find((b) =>
+      b.textContent?.includes('Confirmar'),
+    );
+  }
+
+  it('opens the full data of a reference draft before anything is validated', async () => {
+    const { fixture, el } = setup('conocimiento.validar');
+
+    clickFirstButton(el);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(getReference.execute).toHaveBeenCalledWith('r1');
+    expect(validateReference.execute).not.toHaveBeenCalled();
+    expect(el.textContent).toContain('NHANES 2021-2023');
+    expect(el.textContent).toContain('Mujeres');
+    expect(el.textContent).toContain('18 años o más');
+    expect(el.textContent).toContain('Sangre total');
+    expect(el.textContent).toContain('queda registrado');
+  });
+
+  it('validates the reference only after the doctor confirms in the review', async () => {
     validateReference.execute.mockResolvedValue(undefined);
     const { fixture, el } = setup('conocimiento.validar');
 
-    el.querySelector<HTMLButtonElement>('tbody button')!.click();
+    clickFirstButton(el);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    confirmButton(el)!.click();
     await fixture.whenStable();
     fixture.detectChanges();
 
     expect(validateReference.execute).toHaveBeenCalledWith('r1');
+    expect(el.querySelector('app-modal')).toBeNull();
     expect(el.textContent).toContain('Referencia validada');
     expect(el.querySelector('tbody button')).toBeNull();
+  });
+
+  it('closing the review without confirming validates nothing', async () => {
+    const { fixture, el } = setup('conocimiento.validar');
+
+    clickFirstButton(el);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('app-reference-review button')!.click(); // Cancelar
+    fixture.detectChanges();
+
+    expect(validateReference.execute).not.toHaveBeenCalled();
+    expect(el.querySelector('app-modal')).toBeNull();
   });
 
   it('hides the validate buttons from someone without the validate permission', () => {
@@ -132,14 +204,18 @@ describe('DraftsPage', () => {
     expect(el.textContent).toContain('Solo los médicos pueden validar');
   });
 
-  it('explains an overlap conflict in Spanish', async () => {
+  it('explains an overlap conflict in Spanish, inside the review', async () => {
     validateReference.execute.mockRejectedValue(new AppError('conflict', 'overlaps', 'c-7'));
     const { fixture, el } = setup('conocimiento.validar');
 
-    el.querySelector<HTMLButtonElement>('tbody button')!.click();
+    clickFirstButton(el);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    confirmButton(el)!.click();
     await fixture.whenStable();
     fixture.detectChanges();
 
+    expect(el.querySelector('app-modal')).not.toBeNull();
     expect(el.textContent).toContain('se solapa con una referencia ya validada');
     expect(el.textContent).not.toContain('c-7');
   });
