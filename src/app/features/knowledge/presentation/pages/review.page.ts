@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import Swal from 'sweetalert2';
+
 
 import { BannerComponent } from '../../../../shared/presentation/atoms/banner';
 import { ChipComponent } from '../../../../shared/presentation/atoms/chip';
@@ -10,6 +12,9 @@ import { DraftsState } from '../drafts.state';
 import { NHANES_PACK, PendingReference } from '../review-pack';
 import { PaginatorComponent } from '../../../../shared/presentation/molecules/paginator';
 import { PageState } from '../../../../shared/presentation/pagination';
+
+const BRAND = '#c2410c';
+const BLUE = '#1d56a6';
 
 /**
  * Container: shows the reference drafts waiting for a decision and lets a doctor publish each one
@@ -92,28 +97,14 @@ import { PageState } from '../../../../shared/presentation/pagination';
                   </td>
                   <td>
                     @if (canValidate && !isPublished(ref.id)) {
-                      @if (confirming() === ref.id) {
-                        <span class="small">¿Publicar? No se puede editar después.</span>
-                        <button
-                          class="btn btn--small btn--primary"
-                          type="button"
-                          [disabled]="busyId() === ref.id"
-                          (click)="publish(ref)"
-                        >
-                          {{ busyId() === ref.id ? 'Validando…' : 'Sí, publicar' }}
-                        </button>
-                        <button class="btn btn--small" type="button" (click)="confirming.set(null)">
-                          Cancelar
-                        </button>
-                      } @else {
-                        <button
-                          class="btn btn--small btn--primary"
-                          type="button"
-                          (click)="confirming.set(ref.id)"
-                        >
-                          Validar
-                        </button>
-                      }
+                      <button
+                        class="btn btn--small btn--primary"
+                        type="button"
+                        [disabled]="busyId() === ref.id"
+                        (click)="confirmPublish(ref)"
+                      >
+                        {{ busyId() === ref.id ? 'Validando…' : 'Validar' }}
+                      </button>
                     }
                   </td>
                 </tr>
@@ -133,7 +124,6 @@ export class ReviewPage {
 
   protected readonly pack = NHANES_PACK;
   protected readonly canValidate = inject(SessionState).can(PERMISSIONS.knowledgeValidate);
-  protected readonly confirming = signal<string | null>(null);
   protected readonly busyId = signal<string | null>(null);
   protected readonly published = signal<ReadonlySet<string>>(new Set());
   protected readonly notice = signal<string | null>(null);
@@ -141,6 +131,21 @@ export class ReviewPage {
 
   protected readonly isPublished = (id: string) => this.published().has(id);
   protected readonly range = (ref: PendingReference) => `${ref.min} – ${ref.max} ${ref.unit}`;
+
+  /** Publishing is final, so the person confirms in a dialog before the draft is validated. */
+  protected async confirmPublish(ref: PendingReference): Promise<void> {
+    const choice = await Swal.fire({
+      icon: 'warning',
+      title: '¿Publicar este rango?',
+      text: 'Una vez publicado no se puede editar.',
+      showCancelButton: true,
+      confirmButtonText: 'Sí, publicar',
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: BRAND,
+      cancelButtonColor: BLUE,
+    });
+    if (choice.isConfirmed) await this.publish(ref);
+  }
 
   protected async publish(ref: PendingReference): Promise<void> {
     this.busyId.set(ref.id);
@@ -160,7 +165,6 @@ export class ReviewPage {
       );
     } finally {
       this.busyId.set(null);
-      this.confirming.set(null);
     }
   }
 }

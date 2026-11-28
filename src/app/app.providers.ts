@@ -55,6 +55,8 @@ import {
   CorrectVitals,
   CreateEntry,
   ListHistoryPatients,
+  ListPastConsultations,
+  ListPatientAppointments,
   ReadEvents,
   ReadHistory,
   RecordVitals,
@@ -75,6 +77,7 @@ import { ApproveCancellation } from './features/agenda/domain/usecases/approve-c
 import { CancelDoctorAppointment } from './features/agenda/domain/usecases/cancel-appointment';
 import { ListAgenda } from './features/agenda/domain/usecases/list-agenda';
 import { ListCancellationCandidates } from './features/agenda/domain/usecases/list-cancellation-candidates';
+import { MarkNoShow } from './features/agenda/domain/usecases/mark-no-show';
 import { OpenConsultation } from './features/agenda/domain/usecases/open-consultation';
 import { HttpKnowledgeRepository } from './features/knowledge/data/http-knowledge.repository';
 import { HttpWorkHoursRepository } from './features/horarios/data/http-work-hours.repository';
@@ -209,6 +212,8 @@ export const appProviders: Provider[] = [
   // clinical history (treating doctor)
   { provide: HistoriaRepository, useClass: HttpHistoriaRepository },
   { provide: ListHistoryPatients, useFactory: () => new ListHistoryPatients(inject(HistoriaRepository)) },
+  { provide: ListPatientAppointments, useFactory: () => new ListPatientAppointments(inject(HistoriaRepository)) },
+  { provide: ListPastConsultations, useFactory: () => new ListPastConsultations(inject(HistoriaRepository)) },
   { provide: ReadHistory, useFactory: () => new ReadHistory(inject(HistoriaRepository), () => localIsoDay(new Date())) },
   { provide: ReadEvents, useFactory: () => new ReadEvents(inject(HistoriaRepository), () => localIsoDay(new Date())) },
   { provide: CreateEntry, useFactory: () => new CreateEntry(inject(HistoriaRepository), () => localIsoDay(new Date())) },
@@ -236,5 +241,9 @@ export const appProviders: Provider[] = [
   {
     provide: OpenConsultation,
     useFactory: () => new OpenConsultation(inject(AgendaRepository)),
+  },
+  {
+    provide: MarkNoShow,
+    useFactory: () => new MarkNoShow(inject(AgendaRepository)),
   },
 ];

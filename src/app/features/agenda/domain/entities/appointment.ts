@@ -122,10 +122,24 @@ export function canOpenConsultation(
   appointment: Pick<AgendaAppointment, 'status' | 'endUtc'>,
   nowMillis = Date.now(),
 ): boolean {
-  if (appointment.status !== 'CONFIRMADA' && appointment.status !== 'COMPLETADA') {
+  // Closing a consultation moves the appointment to COMPLETADA and is final: the backend answers 409
+  // to a second attempt, so a completed appointment never offers the action again.
+  if (appointment.status !== 'CONFIRMADA') {
     return false;
   }
   return !isConsultationExpired(appointment.endUtc, nowMillis);
+}
+
+/**
+ * A confirmed appointment whose slot has started can be marked as a no-show by its doctor. Once
+ * marked it is final, so the consultation action stops being offered for it.
+ */
+export function canMarkNoShow(
+  appointment: Pick<AgendaAppointment, 'status' | 'startUtc'>,
+  nowMillis = Date.now(),
+): boolean {
+  if (appointment.status !== 'CONFIRMADA') return false;
+  return nowMillis >= Date.parse(appointment.startUtc);
 }
 
 /** Command to open (register) the consultation for an appointment. */

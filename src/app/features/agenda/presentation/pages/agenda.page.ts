@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import Swal from 'sweetalert2';
 
 import { formatBranchDate, formatBranchTimeRange } from '../../../../core/time/branch-time';
 import {
@@ -20,12 +21,14 @@ import {
   AgendaAppointment,
   AppointmentStatus,
   canCancelAppointment,
+  canMarkNoShow,
   canOpenConsultation,
   DoctorCancellationCode,
   isAppointmentElapsed,
 } from '../../domain/entities/appointment';
 import { CancelDoctorAppointment } from '../../domain/usecases/cancel-appointment';
 import { ListAgenda } from '../../domain/usecases/list-agenda';
+import { MarkNoShow } from '../../domain/usecases/mark-no-show';
 import { OpenConsultation } from '../../domain/usecases/open-consultation';
 import { APPOINTMENT_STATUS_LABELS, APPOINTMENT_STATUS_TONES } from '../labels';
 
@@ -33,6 +36,8 @@ export type StatusFilterOption = AppointmentStatus | 'TODOS';
 
 /** Max chars for the consultation notes field (informational only — backend has no note body). */
 export const CONSULTATION_NOTES_MAX = 500;
+
+const BRAND = '#c2410c';
 
 @Component({
   selector: 'app-agenda-page',
@@ -186,6 +191,15 @@ export const CONSULTATION_NOTES_MAX = 500;
                             Registrar consulta
                           </button>
                         }
+                        @if (canMarkNoShow(appointment)) {
+                          <button
+                            class="btn btn--small"
+                            type="button"
+                            (click)="confirmNoShow(appointment)"
+                          >
+                            No asistió
+                          </button>
+                        }
                         @if (canCancel(appointment)) {
                           <button
                             class="btn btn--small btn--danger"
@@ -195,7 +209,7 @@ export const CONSULTATION_NOTES_MAX = 500;
                             Cancelar
                           </button>
                         }
-                        @if (!canOpenConsultation(appointment) && !canCancel(appointment)) {
+                        @if (!canOpenConsultation(appointment) && !canCancel(appointment) && !canMarkNoShow(appointment)) {
                           <span class="muted small">—</span>
                         }
                       </div>
@@ -385,6 +399,7 @@ export class AgendaPage {
   private readonly listAgenda = inject(ListAgenda);
   private readonly cancelDoctorAppointment = inject(CancelDoctorAppointment);
   private readonly openConsultationUsecase = inject(OpenConsultation);
+  private readonly markNoShowUsecase = inject(MarkNoShow);
 
   protected readonly pager = new PageState();
   protected readonly listing = signal<'loading' | 'ready' | 'failed'>('loading');
@@ -471,6 +486,37 @@ export class AgendaPage {
 
   protected canCancel(appointment: AgendaAppointment): boolean {
     return canCancelAppointment(appointment);
+  }
+
+  protected canMarkNoShow(appointment: AgendaAppointment): boolean {
+    return canMarkNoShow(appointment);
+  }
+
+  /** Irreversible: the patient did not come. Confirmed first, then the list reloads. */
+  protected async confirmNoShow(target: AgendaAppointment): Promise<void> {
+    const choice = await Swal.fire({
+      icon: 'warning',
+      title: '¿Marcar como no asistió?',
+      text: `${target.patient?.name ?? 'El paciente'} no llegó a su cita. Esta acción no se puede deshacer.`,
+      showCancelButton: true,
+      confirmButtonText: 'Sí, no asistió',
+      cancelButtonText: 'Volver',
+      confirmButtonColor: BRAND,
+    });
+    if (!choice.isConfirmed) return;
+    try {
+      await this.markNoShowUsecase.execute(target.id);
+      await this.load();
+      await Swal.fire({
+        icon: 'success',
+        title: 'Cita marcada como no asistió',
+        text: 'Quedó registrado en la cita. Ya no se puede registrar una consulta para ella.',
+        confirmButtonText: 'Listo',
+        confirmButtonColor: BRAND,
+      });
+    } catch (error) {
+      this.notice.set(describeError(error).message);
+    }
   }
 
   // ── Consultation modal ────────────────────────────────────────────────────
@@ -597,8 +643,14 @@ export class AgendaPage {
         treatment: treat || undefined,
       });
       this.consultationTarget.set(null);
-      this.notice.set(`Consulta registrada correctamente para ${target.patient?.name ?? 'el paciente'}.`);
       await this.load();
+      await Swal.fire({
+        icon: 'success',
+        title: 'Consulta cerrada',
+        text: `Guardamos el diagnóstico y el plan de ${target.patient?.name ?? 'el paciente'}. La cita quedó como completada y ya no se puede editar.`,
+        confirmButtonText: 'Listo',
+        confirmButtonColor: BRAND,
+      });
     } catch (error: any) {
       if (error?.status === 409 || error?.kind === 'conflict') {
         this.consultationError.set('La cita ya tiene una consulta registrada o no está en un estado válido para registrarla.');
