@@ -33,4 +33,6 @@ export abstract class AgendaRepository {
     command: ApproveCancellationCommand,
   ): Promise<CancellationApprovalResult>;
   abstract openConsultation(command: OpenConsultationCommand): Promise<ConsultationResult>;
+  /** The doctor records that the patient did not attend a confirmed appointment that has started. */
+  abstract markNoShow(appointmentId: string): Promise<void>;
 }

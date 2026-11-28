@@ -62,12 +62,20 @@ describe('HttpReportsRepository', () => {
           pendiente_mas_antiguo: null,
           ultima_entrega: '2026-11-20T11:59:00',
         },
+        {
+          codigo: 'KAFKA',
+          entregas: [{ estado: 'PENDIENTE', total: 103 }],
+          pendiente_mas_antiguo: '2026-11-14T00:00:00',
+          ultima_entrega: null,
+        },
       ],
     });
 
     const status = await pending;
     expect(status.checkedAt).toBe('2026-11-20T12:00:00+00:00');
     expect(status.databaseLatencyMs).toBe(3.2);
+    // KAFKA is retired: the backend still reports it, the screen does not show it.
+    expect(status.destinations.map((d) => d.code)).toEqual(['SUPABASE']);
     expect(status.destinations).toEqual([
       {
         code: 'SUPABASE',

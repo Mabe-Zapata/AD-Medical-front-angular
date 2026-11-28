@@ -13,6 +13,9 @@ import {
 } from '../domain/entities/reports';
 import { ReportsRepository } from '../domain/ports/reports.repository';
 
+/** Destinations the platform no longer replicates to. The backend may still report them. */
+const RETIRED_DESTINATIONS: ReadonlySet<string> = new Set(['KAFKA']);
+
 interface CountDto {
   estado: string;
   total: number;
@@ -83,7 +86,9 @@ export class HttpReportsRepository extends ReportsRepository {
     return {
       checkedAt: response.revisado_en,
       databaseLatencyMs: response.base_principal.latencia_ms,
-      destinations: response.replicacion.map(destination),
+      destinations: response.replicacion
+        .filter((item) => !RETIRED_DESTINATIONS.has(item.codigo))
+        .map(destination),
     };
   }
 

@@ -1,6 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import Swal from 'sweetalert2';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('sweetalert2', () => ({ default: { fire: vi.fn(async () => ({ isConfirmed: true })) } }));
 
 import { AppError } from '../../../../core/domain/app-error';
 import {
@@ -12,6 +15,7 @@ import {
 import { ListAgendaFilter } from '../../domain/ports/agenda.ports';
 import { CancelDoctorAppointment } from '../../domain/usecases/cancel-appointment';
 import { ListAgenda } from '../../domain/usecases/list-agenda';
+import { MarkNoShow } from '../../domain/usecases/mark-no-show';
 import { OpenConsultation } from '../../domain/usecases/open-consultation';
 import { AgendaPage } from './agenda.page';
 
@@ -65,6 +69,7 @@ describe('AgendaPage', () => {
   let fakeListAgenda: FakeListAgenda;
   let fakeCancelAppointment: FakeCancelDoctorAppointment;
   let fakeOpenConsultation: FakeOpenConsultation;
+  let fakeMarkNoShow: { execute: ReturnType<typeof vi.fn> };
   let fixture: ComponentFixture<AgendaPage>;
   let el: HTMLElement;
 
@@ -118,6 +123,7 @@ describe('AgendaPage', () => {
     fakeListAgenda = new FakeListAgenda();
     fakeCancelAppointment = new FakeCancelDoctorAppointment();
     fakeOpenConsultation = new FakeOpenConsultation();
+    fakeMarkNoShow = { execute: vi.fn(async () => undefined) };
 
     TestBed.configureTestingModule({
       imports: [AgendaPage],
@@ -126,6 +132,7 @@ describe('AgendaPage', () => {
         { provide: ListAgenda, useValue: fakeListAgenda },
         { provide: CancelDoctorAppointment, useValue: fakeCancelAppointment },
         { provide: OpenConsultation, useValue: fakeOpenConsultation },
+        { provide: MarkNoShow, useValue: fakeMarkNoShow },
       ],
     });
   });
@@ -218,7 +225,7 @@ describe('AgendaPage', () => {
   });
 
   describe('Open consultation (register attendance)', () => {
-    it('shows "Registrar consulta" button for CONFIRMADA and COMPLETADA appointments', async () => {
+    it('shows "Registrar consulta" only for CONFIRMADA appointments, never for a completed one', async () => {
       await createComponent();
 
       const rows = el.querySelectorAll('tbody tr');
@@ -226,8 +233,8 @@ describe('AgendaPage', () => {
       expect(rows[0].querySelector('button.btn--primary')).not.toBeNull();
       // apt-2 (PENDIENTE_PAGO) — no consultation button
       expect(rows[1].querySelector('button.btn--primary')).toBeNull();
-      // apt-3 (COMPLETADA) — idempotent, should also show it
-      expect(rows[2].querySelector('button.btn--primary')).not.toBeNull();
+      // apt-3 (COMPLETADA) — the consultation is already closed; the backend answers 409 to a second one
+      expect(rows[2].querySelector('button.btn--primary')).toBeNull();
       // apt-4 (CANCELADA) — no button
       expect(rows[3].querySelector('button.btn--primary')).toBeNull();
     });
@@ -244,7 +251,27 @@ describe('AgendaPage', () => {
 
       const rows = el.querySelectorAll('tbody tr');
       expect(rows[0].querySelector('button.btn--primary')).toBeNull();
-      expect(rows[0].textContent).toContain('—');
+      // The consultation window is closed, but the patient can still be marked as a no-show.
+      expect(rows[0].textContent).toContain('No asistió');
+      expect(rows[0].textContent).not.toContain('—');
+    });
+
+    it('marks a no-show after confirming in the dialog and reloads the agenda', async () => {
+      const started: AgendaAppointment = {
+        id: 'apt-no-show',
+        status: 'CONFIRMADA',
+        startUtc: '2020-01-01T10:00:00Z',
+        endUtc: '2020-01-01T10:30:00Z',
+        patient: { id: 'p-ns', name: 'Paciente Ausente' },
+      };
+      await createComponent([started]);
+      const before = fakeListAgenda.calls.length;
+
+      const button = [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'No asistió')!;
+      button.click();
+      await vi.waitFor(() => expect(fakeMarkNoShow.execute).toHaveBeenCalledWith('apt-no-show'));
+      await vi.waitFor(() => expect(fakeListAgenda.calls.length).toBeGreaterThan(before));
+      expect(Swal.fire).toHaveBeenCalledWith(expect.objectContaining({ title: '¿Marcar como no asistió?' }));
     });
 
     it('opens consultation modal with patient name and appointment time on button click', async () => {
@@ -285,7 +312,9 @@ describe('AgendaPage', () => {
         treatment: undefined,
       }]);
       expect(el.querySelector('app-modal')).toBeNull();
-      expect(el.textContent).toContain('Consulta registrada correctamente');
+      await vi.waitFor(() =>
+        expect(Swal.fire).toHaveBeenCalledWith(expect.objectContaining({ title: 'Consulta cerrada' })),
+      );
       expect(fakeListAgenda.calls.length).toBeGreaterThan(initialLoadCalls);
     });
 

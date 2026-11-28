@@ -1,6 +1,8 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+
+import { SessionState } from '../../../auth/presentation/session.state';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ClinicalHistory, HistoryEntry } from '../../domain/entities/historia';
@@ -9,6 +11,8 @@ import {
   CorrectVitals,
   CreateEntry,
   ListHistoryPatients,
+  ListPastConsultations,
+  ListPatientAppointments,
   ReadEvents,
   ReadHistory,
   RecordVitals,
@@ -64,6 +68,9 @@ describe('HistoriaPageComponent', () => {
         provideZonelessChangeDetection(),
         provideRouter([]),
         { provide: ListHistoryPatients, useValue: { execute: listPatients } },
+        { provide: ListPatientAppointments, useValue: { execute: vi.fn(async () => []) } },
+        { provide: ListPastConsultations, useValue: { execute: vi.fn(async () => []) } },
+        { provide: SessionState, useValue: { user: () => ({ id: 'doctor-1' }), can: () => true, isSignedIn: () => true } },
         { provide: ReadHistory, useValue: { execute: readHistory } },
         { provide: ReadEvents, useValue: { execute: vi.fn(async () => ({ items: [], total: 0, limit: 5, offset: 0, includesActor: true })) } },
         { provide: CreateEntry, useValue: { execute: vi.fn() } },

@@ -4,7 +4,7 @@ import { ActivatedRoute, provideRouter } from '@angular/router';
 import { AppError } from '../../../../core/domain/app-error';
 import { SessionState } from '../../../auth/presentation/session.state';
 import { ListAnalytes } from '../../../knowledge/domain/usecases/knowledge-usecases';
-import { LabOrder, OrderDocument, Proposal } from '../../domain/entities/orders';
+import { LabOrder, LabResult, OrderDocument, Proposal } from '../../domain/entities/orders';
 import {
   ConfirmOrder,
   DecideProposal,
@@ -79,6 +79,7 @@ interface Stubs {
   reviewFails: AppError | null;
   downloadFails: AppError | null;
   documents: OrderDocument[];
+  results: LabResult[];
   calls: Record<string, unknown[][]>;
 }
 
@@ -89,6 +90,22 @@ function permissions(...granted: string[]) {
   };
 }
 
+const RESULT: LabResult = {
+  id: 'result-1',
+  detailId: 'detail-1',
+  analyteName: 'Hemoglobina',
+  unit: 'g/dL',
+  numericValue: 9,
+  textValue: null,
+  referenceMin: 12,
+  referenceMax: 16,
+  interpretation: 'BAJO',
+  systemInterpretation: 'BAJO',
+  reviewed: false,
+  corrected: false,
+  correctionReason: null,
+};
+
 function setup(stubs: Partial<Stubs>, ...granted: string[]) {
   const state: Stubs = {
     orderFails: null,
@@ -98,6 +115,7 @@ function setup(stubs: Partial<Stubs>, ...granted: string[]) {
     reviewFails: null,
     downloadFails: null,
     documents: [],
+    results: [RESULT],
     calls: {},
     ...stubs,
   };
@@ -124,7 +142,7 @@ function setup(stubs: Partial<Stubs>, ...granted: string[]) {
           },
         },
       },
-      { provide: ListOrderResults, useValue: { execute: async () => [] } },
+      { provide: ListOrderResults, useValue: { execute: async () => state.results } },
       // The shadow panel has its own spec; here it only needs to exist.
       { provide: GetShadowReport, useValue: { execute: async () => ({ findings: [] }) } },
       { provide: RecordShadowSnapshot, useValue: { execute: async () => null } },
@@ -260,6 +278,15 @@ describe('OrderDetailPage', () => {
     expect(el.textContent).toContain('HB-BAJA');
     expect(el.textContent).toContain('No es un diagnóstico');
     expect(el.textContent).toContain('Decisión médica');
+  });
+
+  it('keeps the proposal button disabled while the order has no results yet', async () => {
+    const { fixture, el } = setup({ results: [] }, ...DOCTOR);
+    await settle(fixture);
+
+    const button = [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('Generar propuesta'))!;
+    expect(button.disabled).toBe(true);
+    expect(el.textContent).toContain('Disponible cuando la orden tenga resultados registrados.');
   });
 
   it('explains in Spanish that the order is not complete yet', async () => {

@@ -73,6 +73,17 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
       gap: 16px;
       grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
     }
+    /* One line per weekday: the day on the left, its time ranges on the right. */
+    .day-row {
+      display: grid;
+      grid-template-columns: 6.5rem 1fr;
+      gap: 8px;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--border, #e2e8f0);
+    }
+    .day-row:last-child {
+      border-bottom: none;
+    }
     .visually-hidden {
       border: 0;
       clip: rect(0 0 0 0);
@@ -133,11 +144,25 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
           <div class="hours">
             <div>
               <h3>Esta semana</h3>
-              {{ describe(declared.current) }}
+              @for (row of dayRows(declared.current); track row.day) {
+                <div class="day-row">
+                  <strong>{{ row.day }}</strong>
+                  <span>{{ row.ranges }}</span>
+                </div>
+              } @empty {
+                <p class="muted">Sin horas de atención.</p>
+              }
             </div>
             <div>
               <h3>Próxima semana en adelante</h3>
-              {{ describe(declared.next) }}
+              @for (row of dayRows(declared.next); track row.day) {
+                <div class="day-row">
+                  <strong>{{ row.day }}</strong>
+                  <span>{{ row.ranges }}</span>
+                </div>
+              } @empty {
+                <p class="muted">Sin horas de atención.</p>
+              }
             </div>
           </div>
         </section>
@@ -146,7 +171,7 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
       <section class="card stack">
         <h2>2. Revisa la propuesta</h2>
         <div class="row">
-          <button type="button" class="btn btn--dark" (click)="preview()" [disabled]="!canPreview() || previewing()">
+          <button type="button" class="btn btn--primary" (click)="preview()" [disabled]="!canPreview() || previewing()">
             {{ previewing() ? 'Calculando…' : 'Ver propuesta' }}
           </button>
         </div>
@@ -162,7 +187,7 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
               {{ countOf('TARDE') }} de consultas.
             </p>
             <div class="table-wrap">
-              <table>
+              <table class="table">
                 <thead>
                   <tr>
                     <th scope="col">Día</th>
@@ -345,11 +370,20 @@ export class WeeklyPlanningPage {
     return new Date(`${isoDate}T12:00:00`).toLocaleDateString('es-EC', { day: 'numeric', month: 'long' });
   }
 
-  protected describe(blocks: readonly WorkBlock[]): string {
-    if (blocks.length === 0) return 'Sin horas de atención.';
-    return blocks
-      .map((block) => `${DAY_NAMES[block.dayOfWeek]} ${block.start} a ${block.end}`)
-      .join(' · ');
+  /** One row per weekday that has hours, in week order; a day's several ranges share its row. */
+  protected dayRows(blocks: readonly WorkBlock[]): readonly { day: string; ranges: string }[] {
+    const byDay = new Map<number, string[]>();
+    for (const block of blocks) {
+      const ranges = byDay.get(block.dayOfWeek) ?? [];
+      ranges.push(`${block.start} a ${block.end}`);
+      byDay.set(block.dayOfWeek, ranges);
+    }
+    return [...byDay.keys()]
+      .sort((a, b) => a - b)
+      .map((dayOfWeek) => ({
+        day: DAY_NAMES[dayOfWeek],
+        ranges: (byDay.get(dayOfWeek) ?? []).join(' · '),
+      }));
   }
 
   private resetProposal(): void {

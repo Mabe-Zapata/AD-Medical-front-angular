@@ -15,6 +15,7 @@ import {
   validateProblem,
   validateVaccine,
 } from '../../domain/policies/historia-policies';
+import { cleanNumericInput, blockExponentKey } from '../../../../shared/presentation/forms/numeric-input';
 import { ANTECEDENT_TYPE_LABEL, KIND_LABEL, SEVERITY_LABEL, problemsSentence } from '../labels';
 
 /**
@@ -166,7 +167,7 @@ import { ANTECEDENT_TYPE_LABEL, KIND_LABEL, SEVERITY_LABEL, problemsSentence } f
           </label>
           <label class="field">
             <strong>Dosis (1 a 10)</strong>
-            <input class="input" name="dose" type="number" min="1" max="10" [value]="doseNumber()" (input)="doseNumber.set(value($event))" />
+            <input class="input" name="dose" type="number" inputmode="numeric" min="1" max="10" [value]="doseNumber()" (keydown)="blockExponentKey($event)" (input)="doseNumber.set(cleanNumericInput($event))" />
           </label>
           <label class="field">
             <strong>Fecha</strong>
@@ -237,6 +238,9 @@ export class EntryFormComponent {
     }
     return this.serverError();
   });
+
+  protected readonly blockExponentKey = blockExponentKey;
+  protected readonly cleanNumericInput = cleanNumericInput;
 
   protected value(event: Event): string {
     return (event.target as HTMLInputElement | HTMLSelectElement).value;

@@ -588,7 +588,7 @@ interface OrderDialog {
               <button
                 class="btn btn--primary"
                 type="button"
-                [disabled]="busy() === 'evaluate'"
+                [disabled]="busy() === 'evaluate' || results().length === 0"
                 (click)="evaluate()"
               >
                 @if (busy() === 'evaluate') {
@@ -597,13 +597,16 @@ interface OrderDialog {
                   Generar propuesta preliminar
                 }
               </button>
+              @if (results().length === 0) {
+                <p class="muted small">Disponible cuando la orden tenga resultados registrados.</p>
+              }
             </div>
           }
         </section>
       }
 
       @if (order() && canSeeProposal) {
-        <app-shadow-panel [orderId]="orderId" [canRecord]="canDecide" />
+        <app-shadow-panel [orderId]="orderId" [canRecord]="canDecide" [hasResults]="results().length > 0" />
       }
 
       @if (order(); as o) {
