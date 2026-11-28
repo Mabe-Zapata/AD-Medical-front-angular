@@ -4,6 +4,7 @@ import {
   NewAnalyte,
   NewReference,
   NewRule,
+  ReferenceDetail,
   ReferenceDraft,
   ReferenceRange,
   RuleDraft,
@@ -20,6 +21,7 @@ import {
   CreateReferenceDraft,
   CreateRuleDraft,
   GetKnowledgeSummary,
+  GetReference,
   ListAnalytes,
   ListDrafts,
   ValidateReference,
@@ -49,6 +51,13 @@ class FakeRepository extends KnowledgeRepository {
     this.created.push(reference);
     return UUID;
   }
+  reviewed: string[] = [];
+
+  async getReference(id: string): Promise<ReferenceDetail> {
+    this.reviewed.push(id);
+    return { id } as ReferenceDetail;
+  }
+
   async validateReference(id: string): Promise<void> {
     this.validated.push(id);
   }
@@ -217,6 +226,14 @@ describe('knowledge use cases', () => {
     expect(repo.validated).toEqual([UUID, UUID]);
     expect(() => new ValidateReference(repo).execute('abc')).toThrow(AppError);
     expect(() => new ValidateRule(repo).execute('')).toThrow(AppError);
+  });
+
+  it('reads one reference for review by UUID only', async () => {
+    const repo = new FakeRepository();
+    await new GetReference(repo).execute(` ${UUID} `);
+    expect(repo.reviewed).toEqual([UUID]);
+    expect(() => new GetReference(repo).execute('abc')).toThrow(AppError);
+    expect(repo.reviewed).toEqual([UUID]);
   });
 });
 

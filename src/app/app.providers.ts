@@ -95,6 +95,7 @@ import {
   CreateRuleDraft,
   ListAnalytes,
   GetKnowledgeSummary,
+  GetReference,
   ListDrafts,
   ListReferences,
   ValidateReference,
@@ -131,6 +132,7 @@ export const appProviders: Provider[] = [
     provide: CreateReferenceDraft,
     useFactory: () => new CreateReferenceDraft(inject(KnowledgeRepository)),
   },
+  { provide: GetReference, useFactory: () => new GetReference(inject(KnowledgeRepository)) },
   {
     provide: ValidateReference,
     useFactory: () => new ValidateReference(inject(KnowledgeRepository)),
