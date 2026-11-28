@@ -78,8 +78,8 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
       border-top: 1px solid var(--blue-soft);
       display: grid;
       gap: 12px 20px;
-      grid-template-columns: 170px minmax(0, 1fr);
-      padding: 16px 0;
+      grid-template-columns: 150px minmax(0, 1fr);
+      padding: 18px 0;
     }
     .day-row:first-child {
       border-top: 0;
@@ -87,7 +87,7 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
     }
     .day-name {
       font-weight: 800;
-      padding-top: 10px;
+      padding-top: 2px;
     }
     .day-name small {
       display: block;
@@ -97,28 +97,39 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
     }
     .day-blocks {
       display: grid;
-      gap: 10px;
+      gap: 14px;
       justify-items: start;
     }
     .block-row {
-      align-items: end;
+      align-items: flex-end;
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 12px;
     }
     .block-row .field {
       min-width: 130px;
     }
     .block-row .btn {
-      margin-bottom: 1px;
+      height: 40px;
+    }
+    .day-actions {
+      align-items: center;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .empty-day {
+      color: var(--muted);
+      font-size: 14px;
+      margin: 0;
     }
     .block-wrap {
       display: grid;
       gap: 4px;
     }
     .block-separator {
+      align-self: center;
       color: var(--muted);
-      padding-bottom: 12px;
     }
     .summary {
       display: grid;
@@ -230,10 +241,10 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
                       }
                       </div>
                     } @empty {
-                      <span class="muted small">No atiendes este día.</span>
+                      <span class="empty-day">No atiendes este día.</span>
                     }
 
-                    <div class="row">
+                    <div class="day-actions">
                       @if (countOf(day.index) < maxBlocks) {
                         <button type="button" class="btn btn--small" (click)="add(day.index)">
                           + Agregar bloque
@@ -252,9 +263,9 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
                       @for (item of blocksOf(day.index); track item.index) {
                         <span>{{ item.block.start }} a {{ item.block.end }}</span>
                       } @empty {
-                        <span class="muted small">No atiendes este día.</span>
+                        <span class="empty-day">No atiendes este día.</span>
                       }
-                      <div class="row">
+                      <div class="day-actions">
                         <button type="button" class="btn btn--small" (click)="modify()">Modificar bloque</button>
                       </div>
                     }
