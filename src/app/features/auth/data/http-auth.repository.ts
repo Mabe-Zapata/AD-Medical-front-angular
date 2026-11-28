@@ -85,6 +85,19 @@ export class HttpAuthRepository extends AuthRepository {
     }
   }
 
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    try {
+      await firstValueFrom(
+        this.http.post(`${this.base}/me/password`, {
+          current_password: currentPassword,
+          new_password: newPassword,
+        }),
+      );
+    } catch (error) {
+      throw toAppError(error);
+    }
+  }
+
   async fetchProfile(token: string): Promise<UserProfile> {
     try {
       const me = await firstValueFrom(

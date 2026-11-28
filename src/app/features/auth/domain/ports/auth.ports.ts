@@ -21,6 +21,8 @@ export abstract class AuthRepository {
   abstract resetStatus(token: string): Promise<ActivationStatus>;
   /** Sets the new password behind a reset link, once. */
   abstract confirmPasswordReset(token: string, password: string): Promise<void>;
+  /** Replaces the password of the signed-in account after proving the current one. */
+  abstract changePassword(currentPassword: string, newPassword: string): Promise<void>;
   /** Asked when the activation page opens, so a used or expired link is refused before any form is shown. */
   abstract activationStatus(token: string): Promise<ActivationStatus>;
 }

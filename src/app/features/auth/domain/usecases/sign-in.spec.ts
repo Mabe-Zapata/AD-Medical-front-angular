@@ -15,6 +15,10 @@ class FakeAuth extends AuthRepository {
     super();
   }
 
+  async changePassword(): Promise<void> {
+    throw new Error('not used by sign-in');
+  }
+
   async login(email: string, password: string): Promise<IssuedToken> {
     this.loginCalls.push([email, password]);
     if (this.failure) throw this.failure;

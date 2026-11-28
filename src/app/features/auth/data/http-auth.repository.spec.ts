@@ -90,4 +90,23 @@ describe('HttpAuthRepository', () => {
       permissions: ['conocimiento.leer'],
     });
   });
+
+  it('changes the password with the backend field names and reports a wrong current password as forbidden', async () => {
+    const ok = repository.changePassword('actual-1', 'Nueva-Clave-2026');
+    const request = http.expectOne('/api/v1/me/password');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({
+      current_password: 'actual-1',
+      new_password: 'Nueva-Clave-2026',
+    });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await expect(ok).resolves.toBeUndefined();
+
+    const wrong = repository.changePassword('mala', 'Nueva-Clave-2026');
+    http.expectOne('/api/v1/me/password').flush(
+      { title: 'Forbidden', status: 403 },
+      { status: 403, statusText: 'Forbidden' },
+    );
+    await expect(wrong).rejects.toMatchObject({ kind: 'forbidden' });
+  });
 });

@@ -47,6 +47,12 @@ export const routes: Routes = [
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'inicio' },
       {
+        path: 'cuenta',
+        title: 'Mi cuenta · Medilo',
+        loadComponent: () =>
+          import('./features/auth/presentation/pages/account.page').then((m) => m.AccountPage),
+      },
+      {
         path: 'inicio',
         title: 'Inicio · Medilo',
         loadComponent: () =>
