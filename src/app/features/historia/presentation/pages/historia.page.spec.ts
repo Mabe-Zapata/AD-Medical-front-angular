@@ -93,7 +93,8 @@ describe('HistoriaPageComponent', () => {
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('Elige un paciente para ver su historia');
-    expect(el.querySelector('select[name="patient"]')?.textContent).toContain('Ana Pérez');
+    const suggested = Array.from(el.querySelectorAll('datalist option') as NodeListOf<HTMLOptionElement>).map((o) => o.value);
+    expect(suggested).toContain('Ana Pérez');
     expect(readHistory).not.toHaveBeenCalled();
   });
 

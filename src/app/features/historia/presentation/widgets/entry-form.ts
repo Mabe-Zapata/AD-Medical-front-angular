@@ -171,7 +171,7 @@ import { ANTECEDENT_TYPE_LABEL, KIND_LABEL, SEVERITY_LABEL, problemsSentence } f
           </label>
           <label class="field">
             <strong>Fecha</strong>
-            <input class="input" name="date" type="date" [value]="date()" (input)="date.set(value($event))" />
+            <input class="input" name="date" type="date" [max]="today()" [value]="date()" (input)="date.set(value($event))" />
           </label>
           <label class="field">
             <strong>Lote (opcional)</strong>

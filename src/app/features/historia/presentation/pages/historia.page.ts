@@ -4,6 +4,7 @@ import { AppError } from '../../../../core/domain/app-error';
 import { BannerComponent, Tone } from '../../../../shared/presentation/atoms/banner';
 import { ChipComponent } from '../../../../shared/presentation/atoms/chip';
 import { describeError, ErrorView } from '../../../../shared/presentation/error-message';
+import { OptionCombobox } from '../../../../shared/presentation/molecules/option-combobox';
 import { PaginatorComponent } from '../../../../shared/presentation/molecules/paginator';
 import { SessionState } from '../../../auth/presentation/session.state';
 import { ModalComponent } from '../../../../shared/presentation/organisms/modal';
@@ -80,6 +81,7 @@ const TABS: readonly { readonly id: Tab; readonly label: string }[] = [
     EntryCardComponent,
     EntryFormComponent,
     ModalComponent,
+    OptionCombobox,
     PaginatorComponent,
     PageHeaderComponent,
     StateFormComponent,
@@ -229,20 +231,21 @@ const TABS: readonly { readonly id: Tab; readonly label: string }[] = [
         <div class="toolbar">
           <label class="field">
             <strong>Paciente</strong>
-            <select class="input" name="patient" [value]="patientId()" (change)="choosePatient(value($event))">
-              <option value="">Elige un paciente</option>
-              @for (patient of patients(); track patient.id) {
-                <option [value]="patient.id">{{ patient.name }}</option>
-              }
-            </select>
+            <app-option-combobox
+              id="history-patient"
+              placeholder="Escribe el nombre del paciente"
+              [options]="patientOptions()"
+              [value]="patientId()"
+              (valueChange)="choosePatient($event)"
+            />
           </label>
           <label class="field">
             <strong>Desde</strong>
-            <input class="input" name="from" type="date" [min]="minDay" [max]="maxDay" [value]="range().from ?? ''" (change)="setRange('from', value($event))" />
+            <input class="input" name="from" type="date" [min]="minDay" [max]="range().to || maxDay" [value]="range().from ?? ''" (change)="setRange('from', value($event))" />
           </label>
           <label class="field">
             <strong>Hasta</strong>
-            <input class="input" name="to" type="date" [min]="minDay" [max]="maxDay" [value]="range().to ?? ''" (change)="setRange('to', value($event))" />
+            <input class="input" name="to" type="date" [min]="range().from || minDay" [max]="maxDay" [value]="range().to ?? ''" (change)="setRange('to', value($event))" />
           </label>
           <div class="periods">
             <span class="periods-label" id="periods-label">Periodo</span>
@@ -454,6 +457,9 @@ export class HistoriaPageComponent {
   protected readonly vitalsAppointments = signal<readonly PatientAppointment[]>([]);
 
   protected readonly patients = signal<readonly PatientOption[]>([]);
+  protected readonly patientOptions = computed(() =>
+    this.patients().map((patient) => ({ value: patient.id, label: patient.name })),
+  );
   protected readonly patientId = signal('');
   protected readonly range = signal<DateRange>({ from: null, to: null });
   protected readonly history = signal<ClinicalHistory | null>(null);

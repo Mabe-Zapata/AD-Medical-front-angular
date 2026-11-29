@@ -89,12 +89,14 @@ function firstDayOfMonth(today: Date): string {
             <div class="field">
               <label for="report-from">Desde</label>
               <input id="report-from" class="input" type="date" name="from"
+                [max]="to() || null"
                 [ngModel]="from()" (ngModelChange)="from.set($event)" required />
               <p class="period-hint">{{ longDate(from()) }}</p>
             </div>
             <div class="field">
               <label for="report-to">Hasta</label>
               <input id="report-to" class="input" type="date" name="to"
+                [min]="from() || null"
                 [ngModel]="to()" (ngModelChange)="to.set($event)" required />
               <p class="period-hint">{{ longDate(to()) }}</p>
             </div>
