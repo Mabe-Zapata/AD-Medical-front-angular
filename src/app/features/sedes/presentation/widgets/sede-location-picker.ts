@@ -54,6 +54,33 @@ const MIN_QUERY = 3;
       align-items: center;
       justify-content: space-between;
     }
+    .results {
+      list-style: none;
+      margin: 0;
+      padding: 4px;
+      display: grid;
+      gap: 2px;
+      border: 1px solid var(--border, #dbe3f0);
+      border-radius: 12px;
+      background: #fff;
+    }
+    .result {
+      width: 100%;
+      text-align: left;
+      padding: 8px 10px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    .result:hover,
+    .result:focus-visible {
+      background: var(--blue-tint, #eef4ff);
+      outline: 2px solid var(--blue, #1e56a0);
+      outline-offset: -2px;
+    }
   `,
   template: `
     <input
@@ -62,17 +89,26 @@ const MIN_QUERY = 3;
       autocomplete="off"
       maxlength="300"
       placeholder="ej. Av. del Parque 480"
-      list="sede-address-options"
+      role="combobox"
+      aria-autocomplete="list"
+      [attr.aria-expanded]="suggestions().length > 0"
+      [attr.aria-controls]="resultsId"
       [attr.id]="inputId()"
       [attr.name]="inputId()"
       [value]="address()"
       (input)="onType($event)"
     />
-    <datalist id="sede-address-options">
-      @for (suggestion of suggestions(); track suggestion.label + suggestion.latitude) {
-        <option [value]="suggestion.label"></option>
-      }
-    </datalist>
+    @if (suggestions().length > 0) {
+      <ul class="results" [attr.id]="resultsId" role="listbox" aria-label="Direcciones encontradas">
+        @for (suggestion of suggestions(); track suggestion.label + suggestion.latitude) {
+          <li role="none">
+            <button type="button" class="result" role="option" [attr.aria-selected]="false" (click)="choose(suggestion)">
+              {{ suggestion.label }}
+            </button>
+          </li>
+        }
+      </ul>
+    }
     @if (searchFailed()) {
       <p class="hint" role="status">
         No pudimos buscar direcciones. Escribe la dirección y ubícala en el mapa.
@@ -99,6 +135,7 @@ const MIN_QUERY = 3;
 })
 export class SedeLocationPicker {
   readonly inputId = input.required<string>();
+  protected readonly resultsId = 'sede-address-results';
   readonly address = input<string>('');
   readonly latitude = input<number | null>(null);
   readonly longitude = input<number | null>(null);
@@ -142,12 +179,6 @@ export class SedeLocationPicker {
     this.addressChange.emit(value);
     clearTimeout(this.timer);
     this.controller?.abort();
-    // Picking a datalist option sends its exact label: that label is one of the suggestions.
-    const picked = this.suggestions().find((suggestion) => suggestion.label === value);
-    if (picked) {
-      this.choose(picked);
-      return;
-    }
     if (value.trim().length < MIN_QUERY) {
       this.reset();
       return;
@@ -220,7 +251,14 @@ export class SedeLocationPicker {
     }
     const point: L.LatLngExpression = [latitude, longitude];
     if (!this.marker) {
-      this.marker = L.marker(point, { draggable: true }).addTo(this.map);
+      // Inline icon: Leaflet's default PNG marker does not survive the Angular bundle (it shows as a broken image).
+      const icon = L.divIcon({
+        className: '',
+        iconSize: [22, 22],
+        iconAnchor: [11, 11],
+        html: '<span style="display:block;width:22px;height:22px;border-radius:50%;background:#c2410c;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)"></span>',
+      });
+      this.marker = L.marker(point, { draggable: true, icon }).addTo(this.map);
       this.marker.on('dragend', () => {
         const at = this.marker?.getLatLng();
         if (at) {

@@ -4,7 +4,9 @@ import { AddressSearch, AddressSuggestion } from '../domain/ports/address-search
 
 /** Public Photon geocoder (OpenStreetMap data). Used only to search addresses for a sede. */
 const PHOTON_URL = 'https://photon.komoot.io/api/';
-/** Results are biased toward Quito, where the clinic is; the search is not restricted to it. */
+/** Quito bounding box as minLon,minLat,maxLon,maxLat. The clinic is there, so it is searched first. */
+const QUITO_BBOX = '-78.62,-0.40,-78.40,-0.10';
+/** Centre of Quito, used to rank the wider search when Quito has no match. */
 const BIAS = { lat: -0.2201, lon: -78.5123 };
 const MIN_QUERY = 3;
 const LIMIT = 5;
@@ -18,13 +20,20 @@ export class PhotonAddressSearch extends AddressSearch {
   async search(query: string, signal?: AbortSignal): Promise<AddressSuggestion[]> {
     const text = query.trim();
     if (text.length < MIN_QUERY) return [];
+    const inQuito = await this.request(text, signal, QUITO_BBOX);
+    if (inQuito.length > 0) return inQuito;
+    // Not restricted to Quito: a street from elsewhere is still a valid address for a sede.
+    return this.request(text, signal);
+  }
+
+  private async request(text: string, signal?: AbortSignal, bbox?: string): Promise<AddressSuggestion[]> {
     const params = new URLSearchParams({
       q: text,
       limit: String(LIMIT),
-      lang: 'es',
       lat: String(BIAS.lat),
       lon: String(BIAS.lon),
     });
+    if (bbox) params.set('bbox', bbox);
     const response = await fetch(`${PHOTON_URL}?${params.toString()}`, {
       signal,
       headers: { Accept: 'application/json' },

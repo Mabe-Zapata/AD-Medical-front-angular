@@ -50,7 +50,7 @@ describe('PhotonAddressSearch', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('asks Photon in Spanish with no session token, and turns the answer into suggestions', async () => {
+  it('asks Photon without a language it does not support, with no session token, and turns the answer into suggestions', async () => {
     const fetch = vi.fn(async () =>
       new Response(JSON.stringify({ features: [feature({ street: 'Av. 10 de Agosto', city: 'Quito' })] }), {
         status: 200,
@@ -63,9 +63,44 @@ describe('PhotonAddressSearch', () => {
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toContain('https://photon.komoot.io/api/?');
     expect(url).toContain('q=10+de+agosto');
-    expect(url).toContain('lang=es');
+    // Photon rejects lang=es with 400 (supported: default, de, en, fr), so the parameter must not be sent.
+    expect(url).not.toContain('lang=');
     expect(init.headers).not.toHaveProperty('Authorization');
     expect(suggestions[0]?.label).toBe('Av. 10 de Agosto, Quito');
+  });
+
+  it('looks inside Quito first, so the streets of the clinic city come before other countries', async () => {
+    const fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ features: [feature({ street: 'Avenida Amazonas', city: 'Quito' })] }), {
+        status: 200,
+      }),
+    );
+    vi.stubGlobal('fetch', fetch);
+
+    await new PhotonAddressSearch().search('Amazonas');
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url] = fetch.mock.calls[0] as unknown as [string];
+    expect(url).toContain('bbox=-78.62%2C-0.40%2C-78.40%2C-0.10');
+  });
+
+  it('falls back to the whole map when Quito has no match, and keeps the answer from that search', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ features: [] }), { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ features: [feature({ street: 'Av. Guachi', city: 'Colima' })] }), {
+          status: 200,
+        }),
+      );
+    vi.stubGlobal('fetch', fetch);
+
+    const suggestions = await new PhotonAddressSearch().search('Av. Guachi');
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const [second] = fetch.mock.calls[1] as unknown as [string];
+    expect(second).not.toContain('bbox=');
+    expect(suggestions[0]?.label).toBe('Av. Guachi, Colima');
   });
 
   it('reports a failed answer so the form can say the search is unavailable', async () => {
