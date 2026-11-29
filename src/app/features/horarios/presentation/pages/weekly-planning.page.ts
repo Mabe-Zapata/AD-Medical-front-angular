@@ -190,7 +190,7 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
             <p class="muted">Esa semana no tiene horas de atención para este médico. No se creará nada.</p>
           } @else {
             <p class="muted small">
-              {{ slots.length }} horarios de una hora: {{ countOf('MANANA') }} de toma de muestras y
+              {{ slots.length }} horarios de 15 minutos: {{ countOf('MANANA') }} de toma de muestras y
               {{ countOf('TARDE') }} de consultas. Seleccionados: {{ selectedCount() }}.
             </p>
             <div class="row">

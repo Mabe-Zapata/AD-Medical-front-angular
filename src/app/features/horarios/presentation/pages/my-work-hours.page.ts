@@ -10,7 +10,6 @@ import { DAY_NAMES, DoctorHours, WorkBlock } from '../../domain/entities/work-ho
 import {
   CLINIC_CLOSES,
   CLINIC_OPENS,
-  MAX_BLOCKS_PER_DAY,
   blockIssues,
   scheduleProblem,
   timeOptions,
@@ -198,7 +197,7 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
                 </p>
               }
               <p class="muted small intro">
-                Toma de muestras de 08:00 a 10:00 · consultas de 12:00 a 17:00 · bloques de 15 minutos.
+                Toma de muestras de 08:00 a 12:00 · consultas de 12:00 a 22:00 · bloques de 15 minutos.
               </p>
             </div>
 
@@ -255,11 +254,9 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
                     }
 
                     <div class="day-actions">
-                      @if (countOf(day.index) < maxBlocks) {
-                        <button type="button" class="btn btn--small" (click)="add(day.index)">
-                          + Agregar bloque
-                        </button>
-                      }
+                      <button type="button" class="btn btn--small" (click)="add(day.index)">
+                        + Agregar bloque
+                      </button>
                       @if (countOf(day.index) > 0) {
                         <button type="button" class="btn btn--small btn--ghost" (click)="copyTo(day.index, weekdays)">
                           Copiar a lunes a viernes
@@ -349,7 +346,6 @@ export class MyWorkHoursPage {
   protected readonly days = DAY_NAMES.map((name, index) => ({ name, index }));
   protected readonly times = timeOptions();
   protected readonly endTimes = this.times.slice(1);
-  protected readonly maxBlocks = MAX_BLOCKS_PER_DAY;
 
   private readonly getMyHours = inject(GetMyWorkHours);
   private readonly saveMyHours = inject(SaveMyWorkHours);

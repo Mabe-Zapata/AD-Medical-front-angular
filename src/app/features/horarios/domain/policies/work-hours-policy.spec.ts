@@ -22,8 +22,8 @@ describe('scheduleProblem', () => {
   });
 
   it('refuses hours outside the clinic', () => {
-    expect(scheduleProblem([block(0, '07:30', '09:00')])).toMatch(/entre 08:00 y 17:00/);
-    expect(scheduleProblem([block(0, '16:00', '17:30')])).toMatch(/entre 08:00 y 17:00/);
+    expect(scheduleProblem([block(0, '07:30', '09:00')])).toMatch(/entre 08:00 y 22:00/);
+    expect(scheduleProblem([block(0, '21:30', '22:30')])).toMatch(/entre 08:00 y 22:00/);
   });
 
   it('refuses times that are not on a 15-minute step', () => {
@@ -35,15 +35,15 @@ describe('scheduleProblem', () => {
     expect(scheduleProblem([block(0, '08:00', '10:00'), block(1, '09:00', '11:00')])).toBeNull();
   });
 
-  it('refuses more than four blocks in one day', () => {
-    const five = [
+  it('has no daily limit of blocks', () => {
+    const many = [
       block(2, '08:00', '09:00'),
       block(2, '09:00', '10:00'),
       block(2, '12:00', '13:00'),
       block(2, '13:00', '14:00'),
       block(2, '14:00', '15:00'),
     ];
-    expect(scheduleProblem(five)).toMatch(/máximo 4/);
+    expect(scheduleProblem(many)).toBeNull();
   });
 
   it('accepts an empty week, meaning no hours from then on', () => {
@@ -56,8 +56,8 @@ describe('timeOptions', () => {
     const options = timeOptions();
 
     expect(options[0]).toBe('08:00');
-    expect(options.at(-1)).toBe('17:00');
-    expect(options).toHaveLength(37);
+    expect(options.at(-1)).toBe('22:00');
+    expect(options).toHaveLength(57);
   });
 });
 
@@ -98,11 +98,11 @@ describe('blockIssues', () => {
     const issues = blockIssues([block(2, '10:00', '09:00'), block(3, '07:00', '09:00')]);
 
     expect(issues[0]).toMatch(/después de que empieza/);
-    expect(issues[1]).toMatch(/entre 08:00 y 17:00/);
+    expect(issues[1]).toMatch(/entre 08:00 y 22:00/);
   });
 
-  it('flags only the block that goes over the four a day', () => {
-    const five = [
+  it('accepts a day with many blocks, as long as they do not overlap', () => {
+    const many = [
       block(4, '08:00', '09:00'),
       block(4, '09:00', '10:00'),
       block(4, '12:00', '13:00'),
@@ -110,6 +110,6 @@ describe('blockIssues', () => {
       block(4, '14:00', '15:00'),
     ];
 
-    expect(blockIssues(five).map((issue) => issue !== null)).toEqual([false, false, false, false, true]);
+    expect(blockIssues(many).every((issue) => issue === null)).toBe(true);
   });
 });
