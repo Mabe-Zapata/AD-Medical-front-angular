@@ -2,7 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { DoctorHours, WorkBlock } from '../../domain/entities/work-hours';
-import { GetMyWorkHours, SaveMyWorkHours } from '../../domain/usecases/work-hours-usecases';
+import {
+  GetMyWorkHours,
+  SaveCurrentWeekHours,
+  SaveMyWorkHours,
+} from '../../domain/usecases/work-hours-usecases';
 import { MyWorkHoursPage } from './my-work-hours.page';
 
 const BLOCK: WorkBlock = { dayOfWeek: 0, start: '08:00', end: '10:00' };
@@ -15,8 +19,14 @@ class FakeGetMyWorkHours {
   }
 }
 
-function hoursWith(next: readonly WorkBlock[], nextConfirmed: boolean): DoctorHours {
-  return { effectiveFrom: '2026-11-30', current: [], next, nextConfirmed };
+const CUTOFF = '2026-11-25T17:30:00.000Z';
+
+function hoursWith(
+  next: readonly WorkBlock[],
+  nextConfirmed: boolean,
+  current: readonly WorkBlock[] = [],
+): DoctorHours {
+  return { effectiveFrom: '2026-11-30', current, next, nextConfirmed, currentWeekCutoff: CUTOFF };
 }
 
 function setup(hours: DoctorHours) {
@@ -25,6 +35,7 @@ function setup(hours: DoctorHours) {
       provideRouter([]),
       { provide: GetMyWorkHours, useValue: new FakeGetMyWorkHours(hours) },
       { provide: SaveMyWorkHours, useValue: { execute: async () => hours } },
+      { provide: SaveCurrentWeekHours, useValue: { execute: async () => hours } },
     ],
   });
   const fixture = TestBed.createComponent(MyWorkHoursPage);
@@ -72,5 +83,20 @@ describe('MyWorkHoursPage', () => {
 
     expect(el.querySelector('select#start-0')).not.toBeNull();
     expect(el.textContent).toContain('Guardar horario');
+  });
+
+  it('opens the week in progress for editing, with the cutoff in branch time', async () => {
+    const { fixture, el } = setup(hoursWith([], false, [BLOCK]));
+    await settle(fixture);
+
+    const modify = [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes('Modificar esta semana'),
+    )!;
+    modify.click();
+    fixture.detectChanges();
+
+    expect(el.querySelector('h2')!.textContent).toContain('Esta semana');
+    expect(el.querySelector('select#start-0')).not.toBeNull();
+    expect(el.textContent).toContain('después de las 12:30');
   });
 });

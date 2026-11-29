@@ -88,6 +88,7 @@ import {
   ListDoctors,
   ProposeWeek,
   SaveMyWorkHours,
+  SaveCurrentWeekHours,
 } from './features/horarios/domain/usecases/work-hours-usecases';
 import { KnowledgeRepository } from './features/knowledge/domain/ports/knowledge.repository';
 import {
@@ -183,6 +184,10 @@ export const appProviders: Provider[] = [
   { provide: WorkHoursRepository, useClass: HttpWorkHoursRepository },
   { provide: GetMyWorkHours, useFactory: () => new GetMyWorkHours(inject(WorkHoursRepository)) },
   { provide: SaveMyWorkHours, useFactory: () => new SaveMyWorkHours(inject(WorkHoursRepository)) },
+  {
+    provide: SaveCurrentWeekHours,
+    useFactory: () => new SaveCurrentWeekHours(inject(WorkHoursRepository)),
+  },
   { provide: ListDoctors, useFactory: () => new ListDoctors(inject(WorkHoursRepository)) },
   { provide: GetDoctorWorkHours, useFactory: () => new GetDoctorWorkHours(inject(WorkHoursRepository)) },
   { provide: ListConsultorios, useFactory: () => new ListConsultorios(inject(WorkHoursRepository)) },

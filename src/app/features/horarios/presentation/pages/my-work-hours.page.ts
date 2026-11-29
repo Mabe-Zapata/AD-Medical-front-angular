@@ -16,7 +16,11 @@ import {
   timeOptions,
   toMinutes,
 } from '../../domain/policies/work-hours-policy';
-import { GetMyWorkHours, SaveMyWorkHours } from '../../domain/usecases/work-hours-usecases';
+import {
+  GetMyWorkHours,
+  SaveCurrentWeekHours,
+  SaveMyWorkHours,
+} from '../../domain/usecases/work-hours-usecases';
 
 /** Long date for the first week the change applies to, in Spanish. */
 function longDate(isoDate: string): string {
@@ -184,9 +188,15 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
           <section class="card stack">
             <div class="stack" style="gap: 6px">
               <h2>{{ heading() }}</h2>
-              <p class="muted small intro">
-                Aplica desde el <strong>{{ effectiveLabel() }}</strong>. La semana en curso y las ya planificadas no cambian.
-              </p>
+              @if (scope() === 'current') {
+                <p class="muted small intro">
+                  Solo cambian las horas que empiezan después de las <strong>{{ cutoffLabel() }}</strong>. Las anteriores se mantienen.
+                </p>
+              } @else {
+                <p class="muted small intro">
+                  Aplica desde el <strong>{{ effectiveLabel() }}</strong>. La semana en curso y las ya planificadas no cambian.
+                </p>
+              }
               <p class="muted small intro">
                 Toma de muestras de 08:00 a 10:00 · consultas de 12:00 a 17:00 · bloques de 15 minutos.
               </p>
@@ -299,7 +309,9 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
 
           <aside class="card stack">
             <h2>Esta semana</h2>
-            <p class="muted small">Tu horario vigente. Lo ves para tu referencia; no se puede cambiar.</p>
+            <p class="muted small">
+              Tu horario vigente. Puedes cambiar las horas que empiezan a partir de dos horas desde ahora.
+            </p>
             @if (current().length === 0) {
               <p class="muted small">No tienes horario para esta semana.</p>
             } @else {
@@ -317,6 +329,11 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
                   }
                 }
               </ul>
+            }
+            @if (scope() !== 'current') {
+              <div class="day-actions">
+                <button type="button" class="btn btn--small" (click)="modifyCurrent()">Modificar esta semana</button>
+              </div>
             }
           </aside>
         </div>
@@ -336,6 +353,7 @@ export class MyWorkHoursPage {
 
   private readonly getMyHours = inject(GetMyWorkHours);
   private readonly saveMyHours = inject(SaveMyWorkHours);
+  private readonly saveCurrentWeek = inject(SaveCurrentWeekHours);
 
   protected readonly loading = signal(true);
   protected readonly loadError = signal<string | null>(null);
@@ -345,17 +363,36 @@ export class MyWorkHoursPage {
   protected readonly current = signal<readonly WorkBlock[]>([]);
   /** The schedule being edited (from next week on). */
   protected readonly blocks = signal<WorkBlock[]>([]);
-  /** The schedule as the server has it, to discard edits back to. */
-  /** The schedule the server has; the form returns to it when the doctor discards changes. */
-  private readonly savedBlocks = signal<readonly WorkBlock[]>([]);
+  /** Next week's hours as the server has them; the form returns to them when the doctor discards. */
+  private readonly nextSaved = signal<readonly WorkBlock[]>([]);
+  /** Which hours the editor works on: next week's (default) or the week in progress. */
+  protected readonly scope = signal<'next' | 'current'>('next');
+  private readonly cutoff = signal('');
+  protected readonly cutoffLabel = computed(() =>
+    this.cutoff()
+      ? new Date(this.cutoff()).toLocaleTimeString('es-EC', {
+          hour: '2-digit',
+          minute: '2-digit',
+          timeZone: 'America/Guayaquil',
+        })
+      : '',
+  );
+  /** What the editor is compared against: the hours of the scope being edited. */
+  protected readonly baseline = computed(() =>
+    this.scope() === 'current' ? this.current() : this.nextSaved(),
+  );
   /** Next week's hours are confirmed once the administrator generates its slots. */
   protected readonly nextConfirmed = signal(false);
   /** Confirmed hours are read-only until the doctor chooses to modify them. */
   protected readonly modifying = signal(false);
-  protected readonly hasSavedNext = computed(() => this.savedBlocks().length > 0);
-  protected readonly editing = computed(() => !this.nextConfirmed() || this.modifying());
+  protected readonly hasSavedNext = computed(() => this.nextSaved().length > 0);
+  protected readonly editing = computed(
+    () => this.scope() === 'current' || !this.nextConfirmed() || this.modifying(),
+  );
   protected readonly heading = computed(() =>
-    !this.hasSavedNext()
+    this.scope() === 'current'
+      ? 'Esta semana'
+      : !this.hasSavedNext()
       ? 'Horario que vas a tener'
       : this.nextConfirmed()
         ? 'Horario confirmado'
@@ -363,7 +400,7 @@ export class MyWorkHoursPage {
   );
   protected readonly problem = computed(() => scheduleProblem(this.blocks()));
   protected readonly hasChanges = computed(
-    () => blockKey(this.blocks()) !== blockKey(this.savedBlocks()),
+    () => blockKey(this.blocks()) !== blockKey(this.baseline()),
   );
   /** Nothing to save until there is at least one block, something changed, and every block is valid. */
   protected readonly canSave = computed(
@@ -444,6 +481,13 @@ export class MyWorkHoursPage {
     this.modifying.set(true);
   }
 
+  /** Opens the editor on the week in progress, starting from the hours it has now. */
+  protected modifyCurrent(): void {
+    this.saveError.set(null);
+    this.scope.set('current');
+    this.blocks.set([...this.current()]);
+  }
+
   protected async discard(): Promise<void> {
     const choice = await Swal.fire({
       icon: 'warning',
@@ -456,17 +500,21 @@ export class MyWorkHoursPage {
     });
     if (!choice.isConfirmed) return;
     this.saveError.set(null);
-    this.blocks.set([...this.savedBlocks()]);
+    this.scope.set('next');
+    this.blocks.set([...this.nextSaved()]);
     this.modifying.set(false);
   }
 
   protected async save(): Promise<void> {
     this.saveError.set(null);
     if (!this.canSave()) return;
+    const current = this.scope() === 'current';
     const choice = await Swal.fire({
       icon: 'question',
-      title: '¿Guardar tu horario?',
-      text: `Aplica desde el ${this.effectiveLabel()}. La semana en curso y las ya planificadas no cambian.`,
+      title: current ? '¿Cambiar el horario de esta semana?' : '¿Guardar tu horario?',
+      text: current
+        ? `Solo cambian las horas que empiezan después de las ${this.cutoffLabel()}.`
+        : `Aplica desde el ${this.effectiveLabel()}. La semana en curso y las ya planificadas no cambian.`,
       showCancelButton: true,
       confirmButtonText: 'Sí, guardar',
       cancelButtonText: 'Revisar',
@@ -475,11 +523,14 @@ export class MyWorkHoursPage {
     if (!choice.isConfirmed) return;
     this.saving.set(true);
     try {
-      this.applyHours(await this.saveMyHours.execute(this.blocks()));
+      const hours = current
+        ? await this.saveCurrentWeek.execute(this.blocks())
+        : await this.saveMyHours.execute(this.blocks());
+      this.applyHours(hours);
       await Swal.fire({
         icon: 'success',
         title: 'Horario guardado',
-        text: `Aplica desde el ${this.effectiveLabel()}.`,
+        text: current ? 'El horario de esta semana quedó actualizado.' : `Aplica desde el ${this.effectiveLabel()}.`,
         confirmButtonText: 'Listo',
         ...ALERT_COLORS,
       });
@@ -493,8 +544,10 @@ export class MyWorkHoursPage {
   private applyHours(hours: DoctorHours): void {
     this.effectiveFrom.set(hours.effectiveFrom);
     this.current.set(hours.current);
-    this.savedBlocks.set([...hours.next]);
+    this.cutoff.set(hours.currentWeekCutoff);
+    this.nextSaved.set([...hours.next]);
     this.blocks.set([...hours.next]);
+    this.scope.set('next');
     this.nextConfirmed.set(hours.nextConfirmed);
     this.modifying.set(false);
   }

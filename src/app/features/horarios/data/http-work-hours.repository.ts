@@ -25,6 +25,7 @@ interface HoursDto {
   actual: BlockDto[];
   proximo: BlockDto[];
   proximo_confirmado: boolean;
+  corte_semana_actual: string;
 }
 
 interface ProposalDto {
@@ -50,6 +51,7 @@ const toHours = (dto: HoursDto): DoctorHours => ({
   current: dto.actual.map(toBlock),
   next: dto.proximo.map(toBlock),
   nextConfirmed: dto.proximo_confirmado,
+  currentWeekCutoff: dto.corte_semana_actual,
 });
 
 /** Talks to /api/v1 for the doctor's own hours and the administrator's planning. */
@@ -67,6 +69,18 @@ export class HttpWorkHoursRepository extends WorkHoursRepository {
       toHours(
         await firstValueFrom(
           this.http.put<HoursDto>(`${this.base}/me/horario-trabajo`, {
+            bloques: blocks.map(toBlockDto),
+          }),
+        ),
+      ),
+    );
+  }
+
+  async saveCurrentWeekHours(blocks: readonly WorkBlock[]): Promise<DoctorHours> {
+    return this.call(async () =>
+      toHours(
+        await firstValueFrom(
+          this.http.put<HoursDto>(`${this.base}/me/horario-trabajo/semana-actual`, {
             bloques: blocks.map(toBlockDto),
           }),
         ),

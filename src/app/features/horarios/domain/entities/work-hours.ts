@@ -14,6 +14,8 @@ export interface DoctorHours {
   readonly next: readonly WorkBlock[];
   /** Whether the administrator already generated the slots of next week (the hours are confirmed). */
   readonly nextConfirmed: boolean;
+  /** ISO instant before which hours cannot change in the week in progress (now + two hours). */
+  readonly currentWeekCutoff: string;
 }
 
 /** One-hour appointment slot the administrator can create. `window` says who it serves. */

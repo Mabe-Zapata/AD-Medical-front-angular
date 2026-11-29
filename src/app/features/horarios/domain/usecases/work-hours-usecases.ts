@@ -28,6 +28,16 @@ export class SaveMyWorkHours {
   }
 }
 
+export class SaveCurrentWeekHours {
+  constructor(private readonly repository: WorkHoursRepository) {}
+
+  execute(blocks: readonly WorkBlock[]): Promise<DoctorHours> {
+    const problem = scheduleProblem(blocks);
+    if (problem) throw new AppError('validation', problem);
+    return this.repository.saveCurrentWeekHours(blocks);
+  }
+}
+
 export class ListDoctors {
   constructor(private readonly repository: WorkHoursRepository) {}
 

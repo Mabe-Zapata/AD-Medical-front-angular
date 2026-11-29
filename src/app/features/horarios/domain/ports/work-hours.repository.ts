@@ -13,6 +13,8 @@ export abstract class WorkHoursRepository {
   abstract getMyHours(): Promise<DoctorHours>;
   /** Replaces the doctor's whole weekly schedule, from next week on. */
   abstract saveMyHours(blocks: readonly WorkBlock[]): Promise<DoctorHours>;
+  /** Changes the hours of the week in progress; hours starting before the cutoff stay as they are. */
+  abstract saveCurrentWeekHours(blocks: readonly WorkBlock[]): Promise<DoctorHours>;
   abstract listDoctors(): Promise<DoctorOption[]>;
   /** What a doctor declared, for the administrator to plan from. */
   abstract getDoctorHours(doctorId: string): Promise<DoctorHours>;
