@@ -69,6 +69,10 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
       .hours-layout {
         grid-template-columns: 1fr;
       }
+      /* On small screens the week in progress comes first, the schedule to confirm below. */
+      .hours-layout > aside {
+        order: -1;
+      }
     }
     .intro {
       margin: 0;
