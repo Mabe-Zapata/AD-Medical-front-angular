@@ -22,7 +22,7 @@ export interface DoctorHours {
 export interface ProposedSlot {
   readonly startUtc: string;
   readonly endUtc: string;
-  /** MANANA: sample collection (until 10:00). TARDE: consultations (from 12:00). */
+  /** MANANA: sample collection (until 12:00). TARDE: consultations (from 12:00). */
   readonly window: 'MANANA' | 'TARDE';
 }
 
