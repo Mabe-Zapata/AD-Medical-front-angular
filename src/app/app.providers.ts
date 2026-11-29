@@ -63,7 +63,9 @@ import {
   SearchCatalog,
   VerifyEntry,
 } from './features/historia/domain/usecases/historia-usecases';
+import { AddressSearch } from './features/sedes/domain/ports/address-search';
 import { SedesRepository } from './features/sedes/domain/ports/sedes.repository';
+import { PhotonAddressSearch } from './features/sedes/data/photon-address-search';
 import {
   AddOffice,
   CreateSedeWithOffices,
@@ -214,6 +216,7 @@ export const appProviders: Provider[] = [
 
   // sedes and consultorios
   { provide: SedesRepository, useClass: HttpSedesRepository },
+  { provide: AddressSearch, useClass: PhotonAddressSearch },
   { provide: ListSedes, useFactory: () => new ListSedes(inject(SedesRepository)) },
   {
     provide: CreateSedeWithOffices,

@@ -71,3 +71,10 @@ Confirmar una orden exige que el laboratorio haya revisado la interpretación de
 ## Cuentas de prueba
 
 Un backend con la migración `0007` (pendiente de merge, `APP_ENV` distinto de producción) trae `medico1@test.com` y `administrador1@test.com` con la contraseña `Password123`, y `laboratorista1@test.com` con `Password1`. Cada una ve solo los módulos de su rol.
+
+## Sucursales en el mapa
+
+- El formulario de sucursal busca direcciones con **Photon** (datos de OpenStreetMap, photon.komoot.io), sin clave. Es un servicio público con límites de uso: en producción conviene un Photon propio. La búsqueda sale con etch y **sin** el token de sesión.
+- El mapa muestra las teselas de OpenStreetMap con Leaflet, con su atribución.
+- Las coordenadas viajan a la API como latitud y longitud, solo cuando la sucursal tiene ubicación. Necesitan el backend con latitud/longitud y GET /public/sedes (PR MedicalBooking-AD-Backend#132). Contra un backend anterior, la sucursal se guarda sin ubicación.
+- Brecha: el mapa del portal del paciente (Flutter) toma las sedes del backend desde su PR de catálogo; hasta que esté en develop, sigue mostrando las sedes de muestra.
