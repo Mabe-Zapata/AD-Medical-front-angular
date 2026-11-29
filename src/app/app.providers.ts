@@ -45,7 +45,7 @@ import {
 } from './features/reports/domain/usecases/reports-usecases';
 import { HttpUsersRepository } from './features/users/data/http-users.repository';
 import { UsersRepository } from './features/users/domain/ports/users.repository';
-import { CreateUser, ListUsers } from './features/users/domain/usecases/users-usecases';
+import { CreateUser, ListUsers, UpdateUser, SetUserActive } from './features/users/domain/usecases/users-usecases';
 import { HttpSedesRepository } from './features/sedes/data/http-sedes.repository';
 import { HttpHistoriaRepository } from './features/historia/data/http-historia.repository';
 import { HistoriaRepository } from './features/historia/domain/ports/historia.repository';
@@ -204,6 +204,8 @@ export const appProviders: Provider[] = [
   { provide: UsersRepository, useClass: HttpUsersRepository },
   { provide: ListUsers, useFactory: () => new ListUsers(inject(UsersRepository)) },
   { provide: CreateUser, useFactory: () => new CreateUser(inject(UsersRepository)) },
+  { provide: UpdateUser, useFactory: () => new UpdateUser(inject(UsersRepository)) },
+  { provide: SetUserActive, useFactory: () => new SetUserActive(inject(UsersRepository)) },
 
   // sedes and consultorios
   { provide: SedesRepository, useClass: HttpSedesRepository },

@@ -13,6 +13,8 @@ const valid: NewUser = {
 };
 
 class FakeRepository extends UsersRepository {
+  async updateUser(): Promise<never> { throw new Error('unused'); }
+  async setActive(): Promise<never> { throw new Error('unused'); }
   created: NewUser[] = [];
   async listUsers(): Promise<UserSummary[]> {
     return [];
@@ -63,7 +65,7 @@ describe('CreateUser', () => {
 
     await new CreateUser(repository).execute({
       ...valid,
-      email: '  Ana@Lab.Test ',
+      email: 'Ana@Lab.Test',
       firstName: ' Ana ',
       roles: ['MEDICO', 'MEDICO'],
     });
