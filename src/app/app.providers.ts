@@ -1,7 +1,8 @@
-import { Provider, inject } from '@angular/core';
+import { EnvironmentProviders, Provider, inject, provideAppInitializer } from '@angular/core';
 
 import { environment } from '../environments/environment';
 import { AppSettings, APP_SETTINGS } from './core/config/app-settings';
+import { installInputPolicy } from './shared/presentation/input-policy-listener';
 import { BrowserSessionStore } from './features/auth/data/browser-session.store';
 import { HttpAuthRepository } from './features/auth/data/http-auth.repository';
 import { AuthRepository, SessionStore } from './features/auth/domain/ports/auth.ports';
@@ -120,7 +121,11 @@ import {
  * Composition root: the only place that knows which adapter implements each port.
  * To change a backend or a storage, change the class here and nothing else.
  */
-export const appProviders: Provider[] = [
+export const appProviders: (Provider | EnvironmentProviders)[] = [
+  // Global text policy: emojis and leading spaces never reach a form, and `data-policy` narrows a field.
+  provideAppInitializer(() => {
+    installInputPolicy(document);
+  }),
   {
     provide: APP_SETTINGS,
     useFactory: (): AppSettings => ({

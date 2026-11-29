@@ -105,7 +105,7 @@ import { ANTECEDENT_TYPE_LABEL, KIND_LABEL, SEVERITY_LABEL, problemsSentence } f
           @if (antecedentType() === 'FAMILIAR') {
             <label class="field">
               <strong>Familiar</strong>
-              <input class="input" name="relative" maxlength="50" [value]="relative()" (input)="relative.set(value($event))" />
+              <input class="input" name="relative" data-policy="letters" maxlength="50" [value]="relative()" (input)="relative.set(value($event))" />
             </label>
           }
           <label class="field">
