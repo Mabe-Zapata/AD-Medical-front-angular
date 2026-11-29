@@ -35,4 +35,6 @@ export abstract class AgendaRepository {
   abstract openConsultation(command: OpenConsultationCommand): Promise<ConsultationResult>;
   /** The doctor records that the patient did not attend a confirmed appointment that has started. */
   abstract markNoShow(appointmentId: string): Promise<void>;
+  /** The laboratory staff member records attendance to a sample collection of the day. */
+  abstract markSampleOutcome(appointmentId: string, asistio: boolean): Promise<void>;
 }

@@ -60,8 +60,8 @@ export const routes: Routes = [
       },
       {
         path: 'agenda',
-        title: 'Agenda del médico · Medilo',
-        canActivate: [roleGuard('MEDICO')],
+        title: 'Agenda · Medilo',
+        canActivate: [roleGuard('MEDICO', 'LABORATORISTA')],
         loadComponent: () =>
           import('./features/agenda/presentation/pages/agenda.page').then((m) => m.AgendaPage),
       },

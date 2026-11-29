@@ -16,6 +16,8 @@ import { ListAgendaFilter } from '../../domain/ports/agenda.ports';
 import { CancelDoctorAppointment } from '../../domain/usecases/cancel-appointment';
 import { ListAgenda } from '../../domain/usecases/list-agenda';
 import { MarkNoShow } from '../../domain/usecases/mark-no-show';
+import { MarkSampleOutcome } from '../../domain/usecases/mark-sample-outcome';
+import { SessionState } from '../../../auth/presentation/session.state';
 import { OpenConsultation } from '../../domain/usecases/open-consultation';
 import { AgendaPage } from './agenda.page';
 
@@ -133,6 +135,8 @@ describe('AgendaPage', () => {
         { provide: CancelDoctorAppointment, useValue: fakeCancelAppointment },
         { provide: OpenConsultation, useValue: fakeOpenConsultation },
         { provide: MarkNoShow, useValue: fakeMarkNoShow },
+        { provide: MarkSampleOutcome, useValue: { execute: async () => undefined } },
+        { provide: SessionState, useValue: { hasRole: () => false } },
       ],
     });
   });

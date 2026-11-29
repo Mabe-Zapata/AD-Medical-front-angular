@@ -32,6 +32,12 @@ export interface ProposedSlot {
   readonly window: 'MANANA' | 'TARDE';
 }
 
+/** A laboratory staff member who can be in charge of the sample collections of a week. */
+export interface LaboratoryStaff {
+  readonly id: string;
+  readonly name: string;
+}
+
 export interface Consultorio {
   readonly id: string;
   readonly name: string;

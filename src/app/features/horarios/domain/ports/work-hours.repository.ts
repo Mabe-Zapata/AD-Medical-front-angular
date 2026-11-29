@@ -3,6 +3,7 @@ import {
   DoctorHours,
   DoctorOption,
   GenerationResult,
+  LaboratoryStaff,
   ProposedSlot,
   WeekProposal,
   WorkBlock,
@@ -22,6 +23,16 @@ export abstract class WorkHoursRepository {
   abstract listConsultorios(): Promise<Consultorio[]>;
   /** The slots a week would create. Writes nothing. */
   abstract proposeWeek(doctorId: string, weekStart: string): Promise<WeekProposal>;
+  /** The laboratory staff members who can be in charge of a week. */
+  abstract listLaboratorists(): Promise<LaboratoryStaff[]>;
+  /** The sample-collection slots of the week for the laboratory staff member in charge. */
+  abstract proposeLaboratoryWeek(laboratoristId: string, weekStart: string): Promise<WeekProposal>;
+  abstract generateLaboratoryWeek(
+    laboratoristId: string,
+    consultorioId: string,
+    weekStart: string,
+    startsUtc?: readonly string[],
+  ): Promise<GenerationResult>;
   /** Creates the proposed slots of the week; `startsUtc` keeps only the selected ones. */
   abstract generateWeek(
     doctorId: string,

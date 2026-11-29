@@ -83,6 +83,7 @@ import { CancelDoctorAppointment } from './features/agenda/domain/usecases/cance
 import { ListAgenda } from './features/agenda/domain/usecases/list-agenda';
 import { ListCancellationCandidates } from './features/agenda/domain/usecases/list-cancellation-candidates';
 import { MarkNoShow } from './features/agenda/domain/usecases/mark-no-show';
+import { MarkSampleOutcome } from './features/agenda/domain/usecases/mark-sample-outcome';
 import { OpenConsultation } from './features/agenda/domain/usecases/open-consultation';
 import { ChangePassword } from './features/auth/domain/usecases/change-password';
 import { HttpKnowledgeRepository } from './features/knowledge/data/http-knowledge.repository';
@@ -94,6 +95,9 @@ import {
   GetMyWorkHours,
   ListConsultorios,
   ListDoctors,
+  ListLaboratorists,
+  ProposeLaboratoryWeek,
+  GenerateLaboratoryWeek,
   ProposeWeek,
   SaveMyWorkHours,
   SaveCurrentWeekHours,
@@ -199,6 +203,15 @@ export const appProviders: Provider[] = [
   { provide: ListDoctors, useFactory: () => new ListDoctors(inject(WorkHoursRepository)) },
   { provide: GetDoctorWorkHours, useFactory: () => new GetDoctorWorkHours(inject(WorkHoursRepository)) },
   { provide: ListConsultorios, useFactory: () => new ListConsultorios(inject(WorkHoursRepository)) },
+  { provide: ListLaboratorists, useFactory: () => new ListLaboratorists(inject(WorkHoursRepository)) },
+  {
+    provide: ProposeLaboratoryWeek,
+    useFactory: () => new ProposeLaboratoryWeek(inject(WorkHoursRepository)),
+  },
+  {
+    provide: GenerateLaboratoryWeek,
+    useFactory: () => new GenerateLaboratoryWeek(inject(WorkHoursRepository)),
+  },
   { provide: ProposeWeek, useFactory: () => new ProposeWeek(inject(WorkHoursRepository)) },
   { provide: GenerateWeek, useFactory: () => new GenerateWeek(inject(WorkHoursRepository)) },
 
@@ -269,5 +282,9 @@ export const appProviders: Provider[] = [
   {
     provide: MarkNoShow,
     useFactory: () => new MarkNoShow(inject(AgendaRepository)),
+  },
+  {
+    provide: MarkSampleOutcome,
+    useFactory: () => new MarkSampleOutcome(inject(AgendaRepository)),
   },
 ];
