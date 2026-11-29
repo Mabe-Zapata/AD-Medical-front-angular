@@ -37,6 +37,13 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
   imports: [FormsModule, BannerComponent, PageHeaderComponent, PaginatorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
+    .slot-check {
+      accent-color: var(--primary, #ea580c);
+      cursor: pointer;
+      height: 16px;
+      margin: 0;
+      width: 16px;
+    }
     .grid-form {
       display: grid;
       gap: 14px;
@@ -194,7 +201,7 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
               <table class="table">
                 <thead>
                   <tr>
-                    <th scope="col"><span class="visually-hidden">Crear</span></th>
+                    <th scope="col" aria-label="Crear"></th>
                     <th scope="col">Día</th>
                     <th scope="col">Hora</th>
                     <th scope="col">Atiende</th>
@@ -206,6 +213,7 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
                       <td>
                         <input
                           type="checkbox"
+                          class="slot-check"
                           [attr.aria-label]="'Crear ' + dayOf(slot.startUtc) + ' ' + timeOf(slot)"
                           [checked]="isSelected(slot)"
                           (change)="toggle(slot)"
