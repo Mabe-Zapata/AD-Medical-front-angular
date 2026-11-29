@@ -16,14 +16,25 @@ import {
   GenerationResult,
   ProposedSlot,
   WorkBlock,
+  LaboratoryStaff,
 } from '../../domain/entities/work-hours';
 import { mondayOf, weekProblem } from '../../domain/policies/work-hours-policy';
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/** Branch time is a whole number of hours from UTC, so the UTC minutes are the branch minutes. */
+function isOnTheHour(iso: string): boolean {
+  return new Date(iso).getUTCMinutes() === 0;
+}
 import {
   GenerateWeek,
   GetDoctorWorkHours,
   ListConsultorios,
   ListDoctors,
   ProposeWeek,
+  GenerateLaboratoryWeek,
+  ListLaboratorists,
+  ProposeLaboratoryWeek,
 } from '../../domain/usecases/work-hours-usecases';
 
 const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
@@ -116,15 +127,47 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
           <app-banner tone="danger">{{ message }}</app-banner>
         }
         <div class="grid-2">
-          <label>
-            Médico
-            <select class="input" [ngModel]="doctorId()" (ngModelChange)="chooseDoctor($event)">
-              <option value="">Elige un médico</option>
-              @for (doctor of doctors(); track doctor.id) {
-                <option [value]="doctor.id">{{ doctor.name }}</option>
-              }
-            </select>
-          </label>
+          <div class="row" role="group" aria-label="Qué planificas" style="grid-column: 1 / -1; gap: 8px">
+            <button
+              type="button"
+              class="btn btn--small"
+              [class.btn--primary]="mode() === 'medico'"
+              [attr.aria-pressed]="mode() === 'medico'"
+              (click)="chooseMode('medico')"
+            >
+              Consultas de un médico
+            </button>
+            <button
+              type="button"
+              class="btn btn--small"
+              [class.btn--primary]="mode() === 'laboratorista'"
+              [attr.aria-pressed]="mode() === 'laboratorista'"
+              (click)="chooseMode('laboratorista')"
+            >
+              Toma de muestras (laboratorio)
+            </button>
+          </div>
+          @if (mode() === 'medico') {
+            <label>
+              Médico
+              <select class="input" [ngModel]="doctorId()" (ngModelChange)="chooseDoctor($event)">
+                <option value="">Elige un médico</option>
+                @for (doctor of doctors(); track doctor.id) {
+                  <option [value]="doctor.id">{{ doctor.name }}</option>
+                }
+              </select>
+            </label>
+          } @else {
+            <label>
+              Responsable de la toma de muestras de la semana
+              <select class="input" [ngModel]="laboratoristId()" (ngModelChange)="chooseLaboratorist($event)">
+                <option value="">Elige un laboratorista</option>
+                @for (person of laboratorists(); track person.id) {
+                  <option [value]="person.id">{{ person.name }}</option>
+                }
+              </select>
+            </label>
+          }
           <label>
             Semana (lunes)
             <input class="input" type="date" [ngModel]="week()" (ngModelChange)="chooseWeek($event)" />
@@ -144,7 +187,7 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
         }
       </section>
 
-      @if (hours(); as declared) {
+      @if (mode() === 'medico' && hours(); as declared) {
         <section class="card stack">
           <h2>Horario declarado por el médico</h2>
           <p class="muted small">Desde el {{ dateLabel(declared.effectiveFrom) }} aplica el horario que sigue.</p>
@@ -192,8 +235,12 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
             <p class="muted">Esa semana no tiene horas de atención para este médico. No se creará nada.</p>
           } @else {
             <p class="muted small">
-              {{ slots.length }} horarios de 15 minutos: {{ countOf('MANANA') }} de toma de muestras y
-              {{ countOf('TARDE') }} de consultas. Seleccionados: {{ selectedCount() }}.
+              @if (mode() === 'medico') {
+                {{ visibleSlots().length }} consultas de 1 hora. Seleccionadas: {{ visibleSelectedCount() }}.
+              } @else {
+                {{ visibleSlots().length }} horarios de 15 minutos de toma de muestras (08:00 a 12:00).
+                Seleccionados: {{ visibleSelectedCount() }}.
+              }
             </p>
             @if (!weekConfirmed()) {
               <div class="row">
@@ -263,7 +310,7 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
             </div>
           } @else {
             <app-banner tone="warning">
-              Se crearán {{ selectedCount() }} horarios en {{ consultorioLabel() }}. Los horarios que ya existen no se duplican.
+              Se crearán {{ visibleSelectedCount() }} {{ mode() === 'medico' ? 'consultas' : 'horarios de muestras' }} en {{ consultorioLabel() }}. Los horarios que ya existen no se duplican.
             </app-banner>
             <div class="row">
               <button type="button" class="btn btn--primary" (click)="generate()" [disabled]="generating()">
@@ -289,6 +336,9 @@ export class WeeklyPlanningPage {
   private readonly getDoctorHours = inject(GetDoctorWorkHours);
   private readonly proposeWeek = inject(ProposeWeek);
   private readonly generateWeek = inject(GenerateWeek);
+  private readonly listLaboratorists = inject(ListLaboratorists);
+  private readonly proposeLaboratoryWeek = inject(ProposeLaboratoryWeek);
+  private readonly generateLaboratoryWeek = inject(GenerateLaboratoryWeek);
 
   protected readonly doctors = signal<DoctorOption[]>([]);
   protected readonly offices = signal<Consultorio[]>([]);
@@ -297,6 +347,10 @@ export class WeeklyPlanningPage {
   protected readonly doctorId = signal('');
   protected readonly week = signal(mondayOf(new Date()));
   protected readonly consultorioId = signal('');
+  /** What the administrator plans: the doctor's consultations, or the week's sample collections. */
+  protected readonly mode = signal<'medico' | 'laboratorista'>('medico');
+  protected readonly laboratorists = signal<LaboratoryStaff[]>([]);
+  protected readonly laboratoristId = signal('');
   protected readonly hours = signal<DoctorHours | null>(null);
 
   protected readonly previewing = signal(false);
@@ -314,12 +368,22 @@ export class WeeklyPlanningPage {
   protected readonly result = signal<GenerationResult | null>(null);
 
   protected readonly weekIssue = computed(() => weekProblem(this.week()));
-  protected readonly canPreview = computed(() => !!this.doctorId() && !this.weekIssue());
+  protected readonly canPreview = computed(
+    () => !this.weekIssue() && !!(this.mode() === 'medico' ? this.doctorId() : this.laboratoristId()),
+  );
   protected readonly consultorioLabel = computed(() => {
     const office = this.offices().find((item) => item.id === this.consultorioId());
     return office ? `${office.office} · ${office.name}` : 'el consultorio elegido';
   });
-  protected readonly pagedSlots = computed(() => this.pager.slice(this.proposal() ?? []));
+  /** Consultations are shown in one-hour blocks; samples keep their 15-minute steps. */
+  protected readonly visibleSlots = computed(() => {
+    const all = this.proposal() ?? [];
+    return this.mode() === 'medico' ? all.filter((slot) => isOnTheHour(slot.startUtc)) : all;
+  });
+  protected readonly visibleSelectedCount = computed(
+    () => this.visibleSlots().filter((slot) => this.selected().has(slot.startUtc)).length,
+  );
+  protected readonly pagedSlots = computed(() => this.pager.slice(this.visibleSlots()));
 
   constructor() {
     void this.loadLists();
@@ -328,9 +392,14 @@ export class WeeklyPlanningPage {
   protected async loadLists(): Promise<void> {
     this.listError.set(null);
     try {
-      const [doctors, offices] = await Promise.all([this.listDoctors.execute(), this.listConsultorios.execute()]);
+      const [doctors, offices, laboratorists] = await Promise.all([
+        this.listDoctors.execute(),
+        this.listConsultorios.execute(),
+        this.listLaboratorists.execute(),
+      ]);
       this.doctors.set(doctors);
       this.offices.set(offices);
+      this.laboratorists.set(laboratorists);
     } catch (error) {
       this.listError.set(describeError(error).message);
     }
@@ -348,6 +417,16 @@ export class WeeklyPlanningPage {
     }
   }
 
+  protected chooseMode(mode: 'medico' | 'laboratorista'): void {
+    this.mode.set(mode);
+    this.resetProposal();
+  }
+
+  protected chooseLaboratorist(id: string): void {
+    this.laboratoristId.set(id);
+    this.resetProposal();
+  }
+
   protected chooseWeek(value: string): void {
     this.week.set(value);
     this.resetProposal();
@@ -359,7 +438,10 @@ export class WeeklyPlanningPage {
     this.result.set(null);
     this.confirming.set(false);
     try {
-      const proposal = await this.proposeWeek.execute(this.doctorId(), this.week());
+      const proposal =
+        this.mode() === 'medico'
+          ? await this.proposeWeek.execute(this.doctorId(), this.week())
+          : await this.proposeLaboratoryWeek.execute(this.laboratoristId(), this.week());
       this.proposal.set(proposal.slots);
       this.weekConfirmed.set(proposal.confirmed);
       this.selected.set(new Set(proposal.slots.map((slot) => slot.startUtc)));
@@ -377,12 +459,19 @@ export class WeeklyPlanningPage {
     this.generateError.set(null);
     try {
       this.result.set(
-        await this.generateWeek.execute(
-          this.doctorId(),
-          this.consultorioId(),
-          this.week(),
-          this.selectedStarts(),
-        ),
+        this.mode() === 'medico'
+          ? await this.generateWeek.execute(
+              this.doctorId(),
+              this.consultorioId(),
+              this.week(),
+              this.selectedStarts(),
+            )
+          : await this.generateLaboratoryWeek.execute(
+              this.laboratoristId(),
+              this.consultorioId(),
+              this.week(),
+              this.selectedStarts(),
+            ),
       );
       this.confirming.set(false);
       this.weekConfirmed.set(true);
@@ -397,13 +486,25 @@ export class WeeklyPlanningPage {
     return this.selected().has(slot.startUtc);
   }
 
+  /** A consultation hour is kept as its four 15-minute steps; a sample step is kept on its own. */
   protected toggle(slot: ProposedSlot): void {
+    const steps = this.mode() === 'medico' ? this.stepsOfHour(slot) : [slot.startUtc];
     this.selected.update((set) => {
       const next = new Set(set);
-      if (next.has(slot.startUtc)) next.delete(slot.startUtc);
-      else next.add(slot.startUtc);
+      const keep = !next.has(slot.startUtc);
+      for (const step of steps) {
+        if (keep) next.add(step);
+        else next.delete(step);
+      }
       return next;
     });
+  }
+
+  private stepsOfHour(slot: ProposedSlot): string[] {
+    const from = Date.parse(slot.startUtc);
+    return (this.proposal() ?? [])
+      .map((item) => item.startUtc)
+      .filter((start) => Date.parse(start) >= from && Date.parse(start) < from + HOUR_MS);
   }
 
   protected selectAll(on: boolean): void {
@@ -430,7 +531,8 @@ export class WeeklyPlanningPage {
   }
 
   protected timeOf(slot: ProposedSlot): string {
-    return formatBranchTimeRange(slot.startUtc, slot.endUtc);
+    const end = this.mode() === 'medico' ? Date.parse(slot.startUtc) + HOUR_MS : Date.parse(slot.endUtc);
+    return formatBranchTimeRange(slot.startUtc, new Date(end).toISOString());
   }
 
   protected dateLabel(isoDate: string): string {
