@@ -195,10 +195,12 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
               {{ slots.length }} horarios de 15 minutos: {{ countOf('MANANA') }} de toma de muestras y
               {{ countOf('TARDE') }} de consultas. Seleccionados: {{ selectedCount() }}.
             </p>
-            <div class="row">
-              <button type="button" class="btn btn--small btn--ghost" (click)="selectAll(true)">Seleccionar todos</button>
-              <button type="button" class="btn btn--small btn--ghost" (click)="selectAll(false)">Quitar todos</button>
-            </div>
+            @if (!weekConfirmed()) {
+              <div class="row">
+                <button type="button" class="btn btn--small btn--ghost" (click)="selectAll(true)">Seleccionar todos</button>
+                <button type="button" class="btn btn--small btn--ghost" (click)="selectAll(false)">Quitar todos</button>
+              </div>
+            }
             <div class="table-wrap">
               <table class="table">
                 <thead>
