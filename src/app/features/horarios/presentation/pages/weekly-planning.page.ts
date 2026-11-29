@@ -232,7 +232,14 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
         }
         @if (proposal(); as slots) {
           @if (slots.length === 0) {
-            <p class="muted">Esa semana no tiene horas de atención para este médico. No se creará nada.</p>
+            @if (mode() === 'medico') {
+              <p class="muted">Esa semana no tiene horas de atención para este médico. No se creará nada.</p>
+            } @else {
+              <p class="muted">
+                Esa semana no tiene tomas de muestras disponibles: los horarios de lunes a viernes de
+                08:00 a 12:00 ya pasaron. Elige una semana que todavía no empezó.
+              </p>
+            }
           } @else {
             <p class="muted small">
               @if (mode() === 'medico') {
