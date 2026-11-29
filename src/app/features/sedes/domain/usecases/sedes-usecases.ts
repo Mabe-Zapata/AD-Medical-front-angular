@@ -9,6 +9,7 @@ import {
   nameProblem,
   sedeDraftProblems,
 } from '../policies/sede-policies';
+import { positionProblem } from '../policies/sede-position';
 import { SedesRepository } from '../ports/sedes.repository';
 
 export class ListSedes {
@@ -34,15 +35,28 @@ export class CreateSedeWithOffices {
    * If one consultorio fails, the sede stays and the failed names come back so the screen can
    * offer to retry only those.
    */
-  async execute(draft: { name: string; address: string; offices: readonly string[] }): Promise<CreateSedeResult> {
+  async execute(draft: {
+    name: string;
+    address: string;
+    offices: readonly string[];
+    latitude?: number | null;
+    longitude?: number | null;
+  }): Promise<CreateSedeResult> {
     const problems = sedeDraftProblems(draft);
     if (hasProblems(problems)) {
       const fields = [problems.name ? 'nombre' : null, problems.address ? 'direccion' : null].filter(Boolean);
       throw new AppError('validation', `Invalid fields: ${fields.join(', ')}`);
     }
+    const latitude = draft.latitude ?? null;
+    const longitude = draft.longitude ?? null;
+    if (positionProblem(latitude, longitude) !== null) {
+      throw new AppError('validation', 'Invalid fields: ubicacion');
+    }
     const newSede: NewSede = {
       name: cleanText(draft.name),
       address: cleanText(draft.address) || null,
+      latitude,
+      longitude,
     };
     const sedeId = await this.repository.createSede(newSede);
     const failedOffices: string[] = [];
@@ -65,6 +79,8 @@ export class UpdateSede {
       ...(changes.name !== undefined ? { name: cleanText(changes.name) } : {}),
       ...(changes.address !== undefined ? { address: cleanText(changes.address ?? '') || null } : {}),
       ...(changes.active !== undefined ? { active: changes.active } : {}),
+      ...(changes.latitude !== undefined ? { latitude: changes.latitude } : {}),
+      ...(changes.longitude !== undefined ? { longitude: changes.longitude } : {}),
     };
     const problems = [
       cleaned.name !== undefined ? nameProblem(cleaned.name, SEDE_NAME_MAX) : null,
@@ -72,6 +88,12 @@ export class UpdateSede {
     ];
     if (problems.some((p) => p !== null)) {
       throw new AppError('validation', 'Invalid fields: nombre');
+    }
+    if (
+      (cleaned.latitude !== undefined || cleaned.longitude !== undefined) &&
+      positionProblem(cleaned.latitude ?? null, cleaned.longitude ?? null) !== null
+    ) {
+      throw new AppError('validation', 'Invalid fields: ubicacion');
     }
     return this.repository.updateSede(sedeId, cleaned);
   }
