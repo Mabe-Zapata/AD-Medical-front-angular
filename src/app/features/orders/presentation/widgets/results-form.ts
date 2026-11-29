@@ -19,6 +19,7 @@ import { sanitizeResultValue, sanitizeUnit } from '../../../../core/domain/text'
 import { sanitizeOnType } from '../../../../shared/presentation/forms/sanitize-on-type';
 import { NewResult, OrderTest, TestAnalyte } from '../../domain/entities/orders';
 import { MAX_RESULTS_PER_TEST } from '../../domain/policies/orders-policies';
+import { digitLimitFor, isWithinDigitLimit, maxInputLength } from '../../domain/policies/result-digits';
 import { TEST_STATUS_LABELS, label } from '../labels';
 
 /** An analyte the laboratory can report, from the clinical knowledge. */
@@ -123,12 +124,11 @@ export interface ResultsFormDraft {
                 class="input value"
                 formControlName="value"
                 [attr.inputmode]="isNumeric(i) ? 'decimal' : 'text'"
+                [attr.maxlength]="maxLengthFor(i)"
                 autocomplete="off"
               />
               @if (row.controls.value.touched && row.controls.value.invalid) {
-                <span class="field-error">
-                  {{ isNumeric(i) ? 'Escribe un número, por ejemplo 12,5.' : 'Escribe el valor.' }}
-                </span>
+                <span class="field-error">{{ valueMessage(i) }}</span>
               }
             </div>
             <div class="field">
@@ -354,6 +354,22 @@ export class ResultsFormComponent implements OnInit {
     return this.optionOf(index)?.valueType === 'NUMERICO';
   }
 
+  /** A numeric field can not take more characters than its unit's digits need. Text fields are unlimited here. */
+  protected maxLengthFor(index: number): number | null {
+    if (!this.isNumeric(index)) return null;
+    return maxInputLength(digitLimitFor(this.optionOf(index)?.unit));
+  }
+
+  /** The message under a value: the digit limit of its unit when that is the problem, else the type error. */
+  protected valueMessage(index: number): string {
+    if (!this.isNumeric(index)) return 'Escribe el valor.';
+    const limit = digitLimitFor(this.optionOf(index)?.unit);
+    if (this.rows.at(index)?.controls.value.hasError('digits')) {
+      return `Esta prueba admite hasta ${limit.integer} dígitos antes del decimal y ${limit.decimals} después.`;
+    }
+    return 'Escribe un número, por ejemplo 12,5.';
+  }
+
   /** Mandatory analytes first (the test is complete with them); none marked, then all of them. */
   private loadRows(analytes: readonly TestAnalyte[]): void {
     if (analytes.length === 0) return;
@@ -445,9 +461,9 @@ export class ResultsFormComponent implements OnInit {
       const parent = control.parent as { controls?: { analyteId?: { value: string } } } | null;
       const option = this.analytes().find((a) => a.id === parent?.controls?.analyteId?.value);
       if (option?.valueType !== 'NUMERICO' || !control.value.trim()) return null;
-      return Number.isFinite(Number(control.value.trim().replace(',', '.')))
-        ? null
-        : { number: true };
+      const text = control.value.trim();
+      if (!Number.isFinite(Number(text.replace(',', '.')))) return { number: true };
+      return isWithinDigitLimit(text, digitLimitFor(option.unit)) ? null : { digits: true };
     };
   }
 }
