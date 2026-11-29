@@ -74,7 +74,7 @@ Un backend con la migración `0007` (pendiente de merge, `APP_ENV` distinto de p
 
 ## Sucursales en el mapa
 
-- El formulario de sucursal busca direcciones con **Photon** (datos de OpenStreetMap, photon.komoot.io), sin clave. Es un servicio público con límites de uso: en producción conviene un Photon propio. La búsqueda sale con etch y **sin** el token de sesión.
+- El formulario de sucursal busca direcciones con **Photon** (datos de OpenStreetMap, photon.komoot.io), sin clave. Busca primero dentro de Quito (bbox) y, si no hay coincidencias, en todo el mapa. Photon no admite `lang=es` (responde 400), por eso no se envía. Es un servicio público con límites de uso: en producción conviene un Photon propio. La búsqueda sale con etch y **sin** el token de sesión.
 - El mapa muestra las teselas de OpenStreetMap con Leaflet, con su atribución.
 - Las coordenadas viajan a la API como latitud y longitud, solo cuando la sucursal tiene ubicación. Necesitan el backend con latitud/longitud y GET /public/sedes (PR MedicalBooking-AD-Backend#132). Contra un backend anterior, la sucursal se guarda sin ubicación.
 - Brecha: el mapa del portal del paciente (Flutter) toma las sedes del backend desde su PR de catálogo; hasta que esté en develop, sigue mostrando las sedes de muestra.
