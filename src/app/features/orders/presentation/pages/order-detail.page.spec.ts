@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 
@@ -30,6 +31,7 @@ import {
   ListShadowEdits,
   RecordShadowSnapshot,
 } from '../../domain/usecases/shadow-usecases';
+import { ResultsFormComponent } from '../widgets/results-form';
 import { OrderDetailPage } from './order-detail.page';
 
 const ORDER_ID = '3b9f2a52-1c61-4f0e-9d0a-6a1c1c2f7e11';
@@ -82,6 +84,8 @@ interface Stubs {
   documents: OrderDocument[];
   results: LabResult[];
   worklist: WorklistOrder[];
+  /** The one test whose results the server refuses, to show a batch that partly fails. */
+  recordFailsFor: string | null;
   calls: Record<string, unknown[][]>;
 }
 
@@ -119,6 +123,7 @@ function setup(stubs: Partial<Stubs>, ...granted: string[]) {
     documents: [],
     results: [RESULT],
     worklist: [],
+    recordFailsFor: null,
     calls: {},
     ...stubs,
   };
@@ -190,7 +195,12 @@ function setup(stubs: Partial<Stubs>, ...granted: string[]) {
       },
       {
         provide: RecordResults,
-        useValue: { execute: async (...args: unknown[]) => record('record', ...args) },
+        useValue: {
+          execute: async (...args: unknown[]) => {
+            record('record', ...args);
+            if (args[1] === state.recordFailsFor) throw new AppError('unknown', 'refused', undefined, 500);
+          },
+        },
       },
       { provide: UploadReport, useValue: { execute: async () => ({ fileName: 'x.pdf' }) } },
       {
@@ -609,6 +619,32 @@ describe('OrderDetailPage', () => {
 
     expect(navigate).toHaveBeenCalledWith(['/ordenes'], { queryParams: { guardado: '1' } });
     navigate.mockRestore();
+  });
+
+  it('saves every filled test: the ones that go through are recorded, the one refused stays marked', async () => {
+    const twoPending: LabOrder = {
+      ...baseOrder,
+      tests: [
+        { detailId: DETAIL_ID, testTypeId: 't-1-aaaa-bbbb', status: 'PENDIENTE' },
+        { detailId: OTHER_DETAIL, testTypeId: 't-1-aaaa-bbbb', status: 'PENDIENTE' },
+      ],
+    };
+    const { fixture, el, state } = setup({ order: twoPending, recordFailsFor: OTHER_DETAIL }, ...LAB);
+    await settle(fixture);
+    await openModal(fixture, el, 'Registrar resultados');
+    type Section = { rows: { at(i: number): { controls: { value: { setValue(v: string): void } } } } };
+    const sections = fixture.debugElement
+      .queryAll(By.directive(ResultsFormComponent))
+      .map((d) => d.componentInstance as unknown as Section);
+    expect(sections).toHaveLength(2);
+    for (const section of sections) section.rows.at(0).controls.value.setValue('12');
+
+    await (fixture.componentInstance as unknown as { saveAll(): Promise<void> }).saveAll();
+    await settle(fixture);
+
+    expect(state.calls['record']?.map((args) => args[1])).toEqual([DETAIL_ID, OTHER_DETAIL]);
+    expect(el.textContent).toContain('Guardamos 1 de 2 pruebas');
+    expect(el.textContent).toContain('Las pruebas marcadas no se guardaron');
   });
 });
 

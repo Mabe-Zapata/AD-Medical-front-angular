@@ -147,6 +147,10 @@ export interface ResultsFormDraft {
         <p class="hint">Recuperamos tu borrador guardado en este navegador.</p>
       }
 
+      @if (failure(); as message) {
+        <p class="field-error" role="alert">{{ message }}</p>
+      }
+
       <footer class="results-actions">
         <button class="btn btn--small" type="button" [disabled]="rows.length >= max" (click)="addRow()">
           + Agregar otro resultado
@@ -240,6 +244,8 @@ export class ResultsFormComponent implements OnInit {
   /** A draft saved in this browser for this order, restored when the test matches. */
   readonly draft = input<ResultsFormDraft | null>(null);
   readonly busy = input(false);
+  /** Why the last save of this test did not go through, shown on its card until it is saved. */
+  readonly failure = input<string | null>(null);
   readonly submitted = output<ResultsSubmission>();
   /** What the person typed and whether it differs from what was on screen when the form opened. */
   readonly state = output<{ dirty: boolean; draft: ResultsFormDraft }>();
@@ -420,9 +426,23 @@ export class ResultsFormComponent implements OnInit {
   }
 
   protected submit(): void {
-    if (this.form.invalid) {
+    const section = this.collect();
+    if (section === 'empty') {
       this.form.markAllAsTouched();
       return;
+    }
+    if (section !== 'invalid') this.submitted.emit(section);
+  }
+
+  /**
+   * The results of this test, ready to send, without sending them. The page calls it for every test of
+   * an order it saves at once: 'empty' when nothing was typed here, 'invalid' when a value is wrong.
+   */
+  collect(): ResultsSubmission | 'empty' | 'invalid' {
+    if (!this.hasTypedValues()) return 'empty';
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return 'invalid';
     }
     const results: NewResult[] = this.rows.controls.map((row, index) => {
       const option = this.optionOf(index)!;
@@ -436,7 +456,7 @@ export class ResultsFormComponent implements OnInit {
         textValue: numeric ? null : raw,
       };
     });
-    this.submitted.emit({ detailId: this.form.controls.detailId.value, results });
+    return { detailId: this.form.controls.detailId.value, results };
   }
 
   private optionOf(index: number): AnalyteOption | undefined {
