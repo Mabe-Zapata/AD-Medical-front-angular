@@ -72,9 +72,6 @@ import { visibleModules } from './app-modules';
                   <app-chip>{{ roleLabel(role) }}</app-chip>
                 }
               </div>
-              <a class="btn btn--small" routerLink="/cuenta" role="menuitem" (click)="open.set(false)">
-                Mi perfil
-              </a>
               <a class="btn btn--small" routerLink="/perfil" role="menuitem" (click)="open.set(false)">Mi perfil</a>
               <button class="btn btn--small" type="button" role="menuitem" (click)="signOut()">
                 Cerrar sesión
