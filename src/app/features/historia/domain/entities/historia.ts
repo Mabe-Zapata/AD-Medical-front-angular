@@ -134,6 +134,28 @@ export interface PatientOption {
   readonly name: string;
 }
 
+/** A closed consultation of a patient: the notes and the doctor who registered them. */
+export interface PastConsultation {
+  readonly id: string;
+  readonly appointmentId: string;
+  /** ISO-8601 UTC timestamp. */
+  readonly startedAt: string;
+  /** ISO-8601 UTC timestamp, or null when the backend did not record the end. */
+  readonly endedAt: string | null;
+  readonly diagnosis: string | null;
+  readonly treatment: string | null;
+  readonly doctorName: string;
+  readonly doctorRegistration: string | null;
+}
+
+/** An appointment of the signed-in doctor with one patient: where the vitals were taken. */
+export interface PatientAppointment {
+  readonly id: string;
+  /** ISO-8601 UTC timestamp. */
+  readonly startsAt: string;
+  readonly status: string;
+}
+
 /** What the staff can write. Catalog codes, never free-text allergens or vaccines. */
 export type EntryDraft =
   | { readonly kind: 'allergy'; readonly substanceCode: string; readonly severity: AllergySeverity; readonly reaction: string | null }

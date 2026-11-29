@@ -45,7 +45,7 @@ import {
 } from './features/reports/domain/usecases/reports-usecases';
 import { HttpUsersRepository } from './features/users/data/http-users.repository';
 import { UsersRepository } from './features/users/domain/ports/users.repository';
-import { CreateUser, ListUsers } from './features/users/domain/usecases/users-usecases';
+import { CreateUser, ListUsers, UpdateUser, SetUserActive } from './features/users/domain/usecases/users-usecases';
 import { HttpSedesRepository } from './features/sedes/data/http-sedes.repository';
 import { HttpHistoriaRepository } from './features/historia/data/http-historia.repository';
 import { HistoriaRepository } from './features/historia/domain/ports/historia.repository';
@@ -55,6 +55,8 @@ import {
   CorrectVitals,
   CreateEntry,
   ListHistoryPatients,
+  ListPastConsultations,
+  ListPatientAppointments,
   ReadEvents,
   ReadHistory,
   RecordVitals,
@@ -75,6 +77,7 @@ import { ApproveCancellation } from './features/agenda/domain/usecases/approve-c
 import { CancelDoctorAppointment } from './features/agenda/domain/usecases/cancel-appointment';
 import { ListAgenda } from './features/agenda/domain/usecases/list-agenda';
 import { ListCancellationCandidates } from './features/agenda/domain/usecases/list-cancellation-candidates';
+import { MarkNoShow } from './features/agenda/domain/usecases/mark-no-show';
 import { OpenConsultation } from './features/agenda/domain/usecases/open-consultation';
 import { ChangePassword } from './features/auth/domain/usecases/change-password';
 import { HttpKnowledgeRepository } from './features/knowledge/data/http-knowledge.repository';
@@ -206,6 +209,8 @@ export const appProviders: Provider[] = [
   { provide: UsersRepository, useClass: HttpUsersRepository },
   { provide: ListUsers, useFactory: () => new ListUsers(inject(UsersRepository)) },
   { provide: CreateUser, useFactory: () => new CreateUser(inject(UsersRepository)) },
+  { provide: UpdateUser, useFactory: () => new UpdateUser(inject(UsersRepository)) },
+  { provide: SetUserActive, useFactory: () => new SetUserActive(inject(UsersRepository)) },
 
   // sedes and consultorios
   { provide: SedesRepository, useClass: HttpSedesRepository },
@@ -221,6 +226,8 @@ export const appProviders: Provider[] = [
   // clinical history (treating doctor)
   { provide: HistoriaRepository, useClass: HttpHistoriaRepository },
   { provide: ListHistoryPatients, useFactory: () => new ListHistoryPatients(inject(HistoriaRepository)) },
+  { provide: ListPatientAppointments, useFactory: () => new ListPatientAppointments(inject(HistoriaRepository)) },
+  { provide: ListPastConsultations, useFactory: () => new ListPastConsultations(inject(HistoriaRepository)) },
   { provide: ReadHistory, useFactory: () => new ReadHistory(inject(HistoriaRepository), () => localIsoDay(new Date())) },
   { provide: ReadEvents, useFactory: () => new ReadEvents(inject(HistoriaRepository), () => localIsoDay(new Date())) },
   { provide: CreateEntry, useFactory: () => new CreateEntry(inject(HistoriaRepository), () => localIsoDay(new Date())) },
@@ -248,5 +255,9 @@ export const appProviders: Provider[] = [
   {
     provide: OpenConsultation,
     useFactory: () => new OpenConsultation(inject(AgendaRepository)),
+  },
+  {
+    provide: MarkNoShow,
+    useFactory: () => new MarkNoShow(inject(AgendaRepository)),
   },
 ];

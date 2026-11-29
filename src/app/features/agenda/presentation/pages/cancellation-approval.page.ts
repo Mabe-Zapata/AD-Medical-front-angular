@@ -11,9 +11,13 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { AppError } from '../../../../core/domain/app-error';
 import { isUuid } from '../../../../core/domain/dates';
-import { sanitizeFreeText, sanitizeIdentifier, sanitizeSearch } from '../../../../core/domain/text';
-import { sanitizeInputEvent } from '../../../../shared/presentation/forms/sanitize-on-type';
-import { formatBranchDate, formatBranchTimeRange } from '../../../../core/time/branch-time';
+import { sanitizeFreeText } from '../../../../core/domain/text';
+import {
+  formatBranchDate,
+  formatBranchTimeRange,
+  parseUtcMillis,
+  startOfBranchDayMillis,
+} from '../../../../core/time/branch-time';
 import { BannerComponent } from '../../../../shared/presentation/atoms/banner';
 import { describeError } from '../../../../shared/presentation/error-message';
 import { Crumb } from '../../../../shared/presentation/molecules/breadcrumbs';
@@ -26,8 +30,8 @@ import { cancellationWindowOpen } from '../../domain/entities/appointment';
 import { ApproveCancellation } from '../../domain/usecases/approve-cancellation';
 import { ListCancellationCandidates } from '../../domain/usecases/list-cancellation-candidates';
 
-/** Rows requested per search. A full page means there may be more: the user must narrow it. */
-const LIST_LIMIT = 100;
+/** The most rows the server returns in one listing. A full page means some may be left out. */
+const LIST_LIMIT = 200;
 
 @Component({
   selector: 'app-cancellation-approval-page',
@@ -77,23 +81,6 @@ const LIST_LIMIT = 100;
       background: var(--surface-subtle, #f8fafc);
       border: 1px solid var(--border, #e2e8f0);
     }
-    .mode-toggle {
-      display: flex;
-      justify-content: flex-end;
-      margin-top: 2px;
-    }
-    .link-button {
-      background: none;
-      border: none;
-      padding: 0;
-      color: var(--primary, #ea580c);
-      font-size: 12px;
-      cursor: pointer;
-      text-decoration: underline;
-    }
-    .link-button:hover {
-      opacity: 0.85;
-    }
     .actions {
       display: flex;
       gap: 12px;
@@ -123,54 +110,11 @@ const LIST_LIMIT = 100;
       <div class="card stack">
         <div class="callout">
           <strong>Flujo administrativo:</strong>
-          Busca la cita por el número de registro del médico, o selecciónala directamente de la lista.
-          Una vez registrada la aprobación, el médico podrá cancelar la cita desde su agenda médica sin ser bloqueado.
+          Elige la cita de la lista (solo aparecen las de hoy en adelante). Una vez registrada la
+          aprobación, el médico podrá cancelar la cita desde su agenda médica sin ser bloqueado.
         </div>
 
         <form class="approval-form" (ngSubmit)="onSubmit()">
-          @if (mode() === 'select') {
-            <div class="field-group">
-              <label for="doctor-search">
-                <strong>Buscar por número de registro del médico:</strong>
-              </label>
-              <div class="input-row">
-                <input
-                  id="doctor-search"
-                  name="doctorSearch"
-                  class="input"
-                  type="text"
-                  placeholder="ej. TEST-MED-0001"
-                  [ngModel]="searchTerm()"
-                  (ngModelChange)="onSearchTermChange($event)"
-                  (input)="cleanSearchInput($event)"
-                  [disabled]="submitting() || loadingAppointments()"
-                />
-                <button
-                  type="button"
-                  class="btn btn--small"
-                  (click)="applySearch()"
-                  [disabled]="submitting() || loadingAppointments()"
-                >
-                  Buscar
-                </button>
-                @if (searchTerm()) {
-                  <button
-                    type="button"
-                    class="btn btn--small"
-                    (click)="clearSearch()"
-                    title="Limpiar búsqueda"
-                  >
-                    Borrar
-                  </button>
-                }
-              </div>
-              @if (searchTerm().trim(); as term) {
-                <p class="muted small">
-                  Registro buscado: <strong>"{{ term }}"</strong> ({{ appointments().length }} cita(s)).
-                </p>
-              }
-            </div>
-
             <div class="field-group">
               <label for="appointment-select">
                 <strong>Cita médica a autorizar</strong>
@@ -187,11 +131,7 @@ const LIST_LIMIT = 100;
                 <p class="muted small">Cargando citas confirmadas...</p>
               } @else if (appointments().length === 0) {
                 <p class="muted small">
-                  @if (searchTerm().trim()) {
-                    No hay citas confirmadas para el registro "{{ searchTerm().trim() }}". Revisa el número.
-                  } @else {
-                    No hay citas confirmadas en el sistema.
-                  }
+                  No hay citas confirmadas de hoy en adelante.
                 </p>
               }
 
@@ -210,7 +150,6 @@ const LIST_LIMIT = 100;
                       {{ formatAppointmentOption(appt) }}
                     </option>
                   }
-                  <option value="__manual__">-- Ingresar identificador manualmente (UUID) --</option>
                 </select>
                 <button
                   type="button"
@@ -225,67 +164,14 @@ const LIST_LIMIT = 100;
 
               @if (appointments().length >= listLimit && !loadingAppointments()) {
                 <p class="muted small">
-                  Se muestran las primeras {{ listLimit }} citas. Escribe el número de registro del médico para acotar la lista.
+                  Se muestran las primeras {{ listLimit }} citas de hoy en adelante.
                 </p>
               }
 
-              <div class="mode-toggle">
-                <button
-                  type="button"
-                  class="link-button"
-                  (click)="switchToManual()"
-                  [disabled]="submitting()"
-                >
-                  ¿No encuentras la cita? Ingresar UUID manualmente
-                </button>
-              </div>
-
               @if (appointmentIdError(); as err) {
                 <span class="field-error">{{ err }}</span>
               }
             </div>
-          } @else {
-            <div class="field-group">
-              <label for="appointment-id">
-                <strong>Identificador de la cita (UUID o número de registro del médico)</strong>
-              </label>
-              <div class="input-row">
-                <input
-                  id="appointment-id"
-                  class="input"
-                  type="text"
-                  placeholder="ej. TEST-MED-0001 o 550e8400-e29b-41d4-a716-446655440000"
-                  [value]="appointmentId()"
-                  (input)="onAppointmentIdInput($event)"
-                  [disabled]="submitting()"
-                />
-                <button
-                  type="button"
-                  class="btn btn--small"
-                  [disabled]="submitting()"
-                  (click)="onPasteClipboard()"
-                  title="Pegar identificador desde el portapapeles"
-                >
-                  Pegar
-                </button>
-              </div>
-
-              <div class="mode-toggle">
-                <button
-                  type="button"
-                  class="link-button"
-                  (click)="switchToSelect()"
-                  [disabled]="submitting()"
-                >
-                  &larr; Volver al selector de citas
-                </button>
-              </div>
-
-              @if (appointmentIdError(); as err) {
-                <span class="field-error">{{ err }}</span>
-              }
-            </div>
-          }
 
           @if (selectedAppointment(); as appt) {
             <div class="appointment-summary-box stack">
@@ -371,9 +257,6 @@ export class CancellationApprovalPage implements OnInit {
   protected readonly loadingAppointments = signal(false);
   protected readonly loadAppointmentsError = signal<string | null>(null);
 
-  /** The registration number the list is filtered by on the server. Blank means no filter. */
-  protected readonly searchTerm = signal<string>('');
-  protected readonly mode = signal<'select' | 'manual'>('select');
   protected readonly selectedOption = signal<string>('');
   protected readonly appointmentId = signal(
     this.route.snapshot.queryParamMap.get('cita_id') ??
@@ -415,62 +298,40 @@ export class CancellationApprovalPage implements OnInit {
     this.loadingAppointments.set(true);
     this.loadAppointmentsError.set(null);
     try {
-      const registration = this.searchTerm().trim();
       const items = await this.listCancellationCandidates.execute({
         status: 'CONFIRMADA',
-        doctorRegistration: registration || null,
+        doctorRegistration: null,
         limit: LIST_LIMIT,
       });
-      this.appointments.set(items);
+      // Only today onwards: an appointment already past cannot be authorized for cancellation.
+      const from = startOfBranchDayMillis();
+      const upcoming = items
+        .filter((a) => parseUtcMillis(a.startUtc) >= from)
+        .sort((a, b) => parseUtcMillis(a.startUtc) - parseUtcMillis(b.startUtc));
+      this.appointments.set(upcoming);
       if (initial) {
-        this.selectInitialAppointment(items);
+        this.selectInitialAppointment(upcoming);
       } else {
-        this.keepSelectionConsistent(items);
+        this.keepSelectionConsistent(upcoming);
       }
     } catch (err) {
       this.loadAppointmentsError.set(describeError(err).message);
-      if (initial) {
-        this.mode.set('manual');
-      }
     } finally {
       this.loadingAppointments.set(false);
     }
   }
 
-  /** The first load: keeps a URL appointment selected when it is listed, else switches to manual. */
+  /** The first load: keeps the URL appointment selected when it is listed, else the first one. */
   private selectInitialAppointment(items: readonly CancellationCandidate[]): void {
-    const currentId = this.appointmentId().trim();
-    if (currentId) {
-      const found = items.find((a) => a.id.toLowerCase() === currentId.toLowerCase());
-      if (found) {
-        this.selectedOption.set(found.id);
-        this.mode.set('select');
-        return;
-      }
-      const matchDoc = this.findAppointmentByDoctorNumber(currentId);
-      if (matchDoc) {
-        this.selectedOption.set(matchDoc.id);
-        this.appointmentId.set(matchDoc.id);
-        this.mode.set('select');
-        return;
-      }
-      this.selectedOption.set('__manual__');
-      this.mode.set('manual');
-      return;
-    }
-    if (items.length > 0) {
-      const firstAvailable = items.find((a) => !a.hasApproval) ?? items[0];
-      this.selectedOption.set(firstAvailable.id);
-      this.appointmentId.set(firstAvailable.id);
-    }
+    const currentId = this.appointmentId().trim().toLowerCase();
+    const found = currentId ? items.find((a) => a.id.toLowerCase() === currentId) : undefined;
+    const pick = found ?? items.find((a) => !a.hasApproval) ?? items[0];
+    this.selectedOption.set(pick?.id ?? '');
+    this.appointmentId.set(pick?.id ?? '');
   }
 
-  /** Later loads: in selector mode keep the current choice if it is still listed, else pick
-   * the first listed appointment. Manual mode is never changed by a reload. */
+  /** Later loads: keep the current choice if it is still listed, else pick the first listed one. */
   private keepSelectionConsistent(items: readonly CancellationCandidate[]): void {
-    if (this.mode() !== 'select') {
-      return;
-    }
     const current = this.appointmentId().trim().toLowerCase();
     const kept = current ? items.find((a) => a.id.toLowerCase() === current) : undefined;
     if (kept) {
@@ -480,24 +341,6 @@ export class CancellationApprovalPage implements OnInit {
     const first = items.find((a) => !a.hasApproval) ?? items[0];
     this.selectedOption.set(first?.id ?? '');
     this.appointmentId.set(first?.id ?? '');
-  }
-
-  protected cleanSearchInput(event: Event): void {
-    sanitizeInputEvent(event, sanitizeSearch);
-  }
-
-  protected onSearchTermChange(term: string): void {
-    this.searchTerm.set(sanitizeSearch(term));
-  }
-
-  /** Searches on the server for the typed registration number. */
-  protected async applySearch(): Promise<void> {
-    await this.loadAppointments();
-  }
-
-  protected async clearSearch(): Promise<void> {
-    this.searchTerm.set('');
-    await this.loadAppointments();
   }
 
   protected formatAppointmentOption(appt: CancellationCandidate): string {
@@ -521,13 +364,7 @@ export class CancellationApprovalPage implements OnInit {
 
   protected onSelectOption(value: string): void {
     this.selectedOption.set(value);
-    if (value === '__manual__') {
-      this.mode.set('manual');
-      this.appointmentId.set('');
-    } else {
-      this.mode.set('select');
-      this.appointmentId.set(value);
-    }
+    this.appointmentId.set(value);
     if (this.appointmentIdError()) {
       this.appointmentIdError.set(null);
     }
@@ -536,53 +373,6 @@ export class CancellationApprovalPage implements OnInit {
   protected onSelectChange(event: Event): void {
     const value = (event.target as HTMLSelectElement).value;
     this.onSelectOption(value);
-  }
-
-  protected switchToManual(): void {
-    this.mode.set('manual');
-    this.selectedOption.set('__manual__');
-    this.appointmentIdError.set(null);
-  }
-
-  protected switchToSelect(): void {
-    this.mode.set('select');
-    const items = this.appointments();
-    const first = items.find((a) => !a.hasApproval) ?? items[0];
-    if (first) {
-      this.selectedOption.set(first.id);
-      this.appointmentId.set(first.id);
-    } else {
-      this.selectedOption.set('');
-      this.appointmentId.set('');
-    }
-    this.appointmentIdError.set(null);
-  }
-
-  protected onAppointmentIdInput(event: Event): void {
-    const value = (event.target as HTMLInputElement).value;
-    const cleaned = sanitizeIdentifier(value);
-    if (cleaned !== value) {
-      (event.target as HTMLInputElement).value = cleaned;
-    }
-    this.appointmentId.set(cleaned);
-    if (this.appointmentIdError()) {
-      this.appointmentIdError.set(null);
-    }
-  }
-
-  protected async onPasteClipboard(): Promise<void> {
-    try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
-        const text = await navigator.clipboard.readText();
-        if (text) {
-          const cleaned = sanitizeIdentifier(text);
-          this.appointmentId.set(cleaned);
-          this.appointmentIdError.set(null);
-        }
-      }
-    } catch {
-      // Clipboard access denied or unavailable in current context
-    }
   }
 
   protected onReasonChange(value: string): void {
@@ -602,60 +392,28 @@ export class CancellationApprovalPage implements OnInit {
     this.onReasonChange(cleaned);
   }
 
-  protected async onReset(): Promise<void> {
-    const hadSearch = this.searchTerm() !== '';
-    this.searchTerm.set('');
+  protected onReset(): void {
     this.reason.set('');
     this.appointmentIdError.set(null);
     this.reasonError.set(null);
     this.notice.set(null);
     this.error.set(null);
-    if (hadSearch) {
-      await this.loadAppointments();
-      return;
-    }
     const items = this.appointments();
-    if (this.mode() === 'select' && items.length > 0) {
-      const first = items.find((a) => !a.hasApproval) ?? items[0];
-      this.selectedOption.set(first.id);
-      this.appointmentId.set(first.id);
-    } else {
-      this.selectedOption.set('');
-      this.appointmentId.set('');
-    }
-  }
-
-  private findAppointmentByDoctorNumber(term: string): CancellationCandidate | null {
-    const t = term.trim().toLowerCase();
-    if (!t) return null;
-    return (
-      this.appointments().find(
-        (a) => (a.doctor.professionalRegistration ?? '').toLowerCase() === t,
-      ) ?? null
-    );
+    const first = items.find((a) => !a.hasApproval) ?? items[0];
+    this.selectedOption.set(first?.id ?? '');
+    this.appointmentId.set(first?.id ?? '');
   }
 
   protected async onSubmit(): Promise<void> {
     this.notice.set(null);
     this.error.set(null);
 
-    let id = this.appointmentId().trim();
+    const id = this.appointmentId().trim();
     const motivo = this.reason().trim();
-
-    // Check if input is a doctor number instead of UUID
-    if (!isUuid(id)) {
-      const match = this.findAppointmentByDoctorNumber(id);
-      if (match) {
-        id = match.id;
-        this.appointmentId.set(id);
-      }
-    }
 
     let hasClientErrors = false;
     if (!id || !isUuid(id)) {
-      this.appointmentIdError.set(
-        'Ingresa un UUID válido o el número de registro del médico (ej. TEST-MED-0001).',
-      );
+      this.appointmentIdError.set('Selecciona una cita de la lista.');
       hasClientErrors = true;
     } else {
       this.appointmentIdError.set(null);

@@ -7,6 +7,7 @@ import {
   CancellationCandidate,
   CancelDoctorAppointmentCommand,
   canCancelAppointment,
+  canMarkNoShow,
   canOpenConsultation,
   ConsultationResult,
   isAppointmentElapsed,
@@ -47,6 +48,12 @@ class FakeAgendaRepository extends AgendaRepository {
       appointmentId: command.appointmentId,
       approved: true,
     };
+  }
+
+  lastNoShowId?: string;
+
+  async markNoShow(appointmentId: string): Promise<void> {
+    this.lastNoShowId = appointmentId;
   }
 
   async openConsultation(command: OpenConsultationCommand): Promise<ConsultationResult> {
@@ -491,6 +498,12 @@ describe('canOpenConsultation policy (8-hour window)', () => {
     expect(isConsultationExpired('2026-11-15T08:00:00Z', refTime)).toBe(true);
   });
 
+  it('does not offer a consultation again once it is completed, since closing is final', () => {
+    expect(
+      canOpenConsultation({ status: 'COMPLETADA', endUtc: '2026-11-16T14:00:00Z' }, refTime),
+    ).toBe(false);
+  });
+
   it('rejects consultation for non-confirmed statuses like CANCELADA or NO_ASISTIO', () => {
     expect(
       canOpenConsultation(
@@ -504,5 +517,23 @@ describe('canOpenConsultation policy (8-hour window)', () => {
         refTime,
       ),
     ).toBe(false);
+  });
+});
+
+describe('canMarkNoShow policy', () => {
+  const refTime = new Date('2026-11-16T12:00:00Z').getTime();
+
+  it('allows a no-show for a confirmed appointment whose slot has started', () => {
+    expect(canMarkNoShow({ status: 'CONFIRMADA', startUtc: '2026-11-16T11:30:00Z' }, refTime)).toBe(true);
+  });
+
+  it('refuses a no-show before the slot starts', () => {
+    expect(canMarkNoShow({ status: 'CONFIRMADA', startUtc: '2026-11-16T13:00:00Z' }, refTime)).toBe(false);
+  });
+
+  it('refuses a no-show for any status other than confirmed, even after the start', () => {
+    for (const status of ['COMPLETADA', 'CANCELADA', 'NO_ASISTIO', 'PENDIENTE_PAGO'] as const) {
+      expect(canMarkNoShow({ status, startUtc: '2026-11-16T11:30:00Z' }, refTime)).toBe(false);
+    }
   });
 });

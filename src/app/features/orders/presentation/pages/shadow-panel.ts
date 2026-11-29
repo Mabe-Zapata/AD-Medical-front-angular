@@ -74,7 +74,7 @@ const HISTORY_ERRORS: Overrides = {
       }
 
       <div class="row">
-        <button class="btn" type="button" [disabled]="busy() !== null" (click)="read()">
+        <button class="btn" type="button" [disabled]="busy() !== null || !hasResults()" (click)="read()">
           @if (busy() === 'report') {
             <span class="spinner" aria-hidden="true"></span> Consultando…
           } @else {
@@ -85,7 +85,7 @@ const HISTORY_ERRORS: Overrides = {
           <button
             class="btn btn--primary"
             type="button"
-            [disabled]="busy() !== null"
+            [disabled]="busy() !== null || !hasResults()"
             (click)="takeSnapshot()"
           >
             @if (busy() === 'snapshot') {
@@ -256,6 +256,8 @@ export class ShadowPanelComponent {
   readonly orderId = input.required<string>();
   /** The ordering doctor may freeze a snapshot and act on its findings. */
   readonly canRecord = input(false);
+  /** Shadow findings need at least one result in the order; without one there is nothing to read. */
+  readonly hasResults = input(false);
 
   private readonly getReport = inject(GetShadowReport);
   private readonly recordSnapshot = inject(RecordShadowSnapshot);

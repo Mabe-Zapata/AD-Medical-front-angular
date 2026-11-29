@@ -18,6 +18,8 @@ import {
   EventPage,
   HistoryEntry,
   HistoryEvent,
+  PastConsultation,
+  PatientAppointment,
   PatientOption,
   VitalMeasures,
   VitalSigns,
@@ -25,6 +27,25 @@ import {
 import { HistoriaRepository } from '../domain/ports/historia.repository';
 
 /** Backend entries carry their kind as `tipo` and the fields in Spanish; this is the wire shape. */
+/** One closed consultation as the backend returns it under a patient's history. */
+interface ConsultationDto {
+  id: string;
+  cita_id: string;
+  inicio_atencion: string;
+  fin_atencion: string | null;
+  observaciones: string | null;
+  plan_tratamiento: string | null;
+  medico: { nombre: string; registro_profesional: string | null };
+}
+
+/** One row of the doctor's agenda; only the fields the appointment picker needs. */
+interface AppointmentRowDto {
+  id: string;
+  inicio: string;
+  estado: string;
+  paciente?: { id: string } | null;
+}
+
 interface EntryDto {
   id: string;
   tipo: string;
@@ -91,6 +112,32 @@ export class HttpHistoriaRepository extends HistoriaRepository {
       patients.push(...page.items.map((p) => ({ id: p.id, name: `${p.nombres} ${p.apellidos}`.trim() })));
       if (page.items.length < limit) return patients;
     }
+  }
+
+  async listConsultations(patientId: string): Promise<PastConsultation[]> {
+    const page = await this.call(
+      this.http.get<{ items: ConsultationDto[] }>(`${this.patientUrl(patientId)}/historia/consultas`),
+    );
+    return page.items.map((item) => ({
+      id: item.id,
+      appointmentId: item.cita_id,
+      startedAt: item.inicio_atencion,
+      endedAt: item.fin_atencion,
+      diagnosis: item.observaciones,
+      treatment: item.plan_tratamiento,
+      doctorName: item.medico.nombre,
+      doctorRegistration: item.medico.registro_profesional,
+    }));
+  }
+
+  async listPatientAppointments(patientId: string): Promise<PatientAppointment[]> {
+    // The agenda endpoint returns the doctor's own appointments; the patient filter is applied here.
+    const page = await this.call(
+      this.http.get<{ items: AppointmentRowDto[] }>(`${this.base}/appointments`, { params: { limit: 200 } }),
+    );
+    return page.items
+      .filter((row) => row.paciente?.id === patientId)
+      .map((row) => ({ id: row.id, startsAt: row.inicio, status: row.estado }));
   }
 
   async readHistory(patientId: string, range: DateRange): Promise<ClinicalHistory> {

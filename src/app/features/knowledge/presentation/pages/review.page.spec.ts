@@ -1,4 +1,8 @@
 import { TestBed } from '@angular/core/testing';
+import Swal from 'sweetalert2';
+import { vi } from 'vitest';
+
+vi.mock('sweetalert2', () => ({ default: { fire: vi.fn() } }));
 
 import { AppError } from '../../../../core/domain/app-error';
 import { isUuid } from '../../../../core/domain/dates';
@@ -85,26 +89,22 @@ describe('ReviewPage', () => {
     expect(el.textContent).toContain('Solo los médicos pueden publicar');
   });
 
-  it('asks for confirmation before publishing and can be cancelled', () => {
+  it('asks for confirmation in a dialog before publishing, and cancelling sends nothing', async () => {
+    vi.mocked(Swal.fire).mockResolvedValueOnce({ isConfirmed: false } as never);
     const { fixture, el } = setup('conocimiento.validar');
 
     click(el, 'Validar');
-    fixture.detectChanges();
-    expect(el.textContent).toContain('No se puede editar después');
-    expect(calls).toEqual([]);
-
-    click(el, 'Cancelar');
-    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(Swal.fire).toHaveBeenCalledWith(expect.objectContaining({ title: '¿Publicar este rango?' }));
     expect(el.textContent).not.toContain('No se puede editar después');
     expect(calls).toEqual([]);
   });
 
   it('publishes one draft after confirming and marks it as validated', async () => {
+    vi.mocked(Swal.fire).mockResolvedValueOnce({ isConfirmed: true } as never);
     const { fixture, el } = setup('conocimiento.validar');
 
     click(el, 'Validar');
-    fixture.detectChanges();
-    click(el, 'Sí, publicar');
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -118,11 +118,10 @@ describe('ReviewPage', () => {
     outcome = async () => {
       throw new AppError('not_found', 'x', 'c-9');
     };
+    vi.mocked(Swal.fire).mockResolvedValueOnce({ isConfirmed: true } as never);
     const { fixture, el } = setup('conocimiento.validar');
 
     click(el, 'Validar');
-    fixture.detectChanges();
-    click(el, 'Sí, publicar');
     await fixture.whenStable();
     fixture.detectChanges();
 

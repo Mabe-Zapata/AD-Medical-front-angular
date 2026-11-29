@@ -91,6 +91,7 @@ function setup(stubs: Partial<Stubs> = {}, canRecord = true) {
   const fixture = TestBed.createComponent(ShadowPanelComponent);
   fixture.componentRef.setInput('orderId', ORDER_ID);
   fixture.componentRef.setInput('canRecord', canRecord);
+  fixture.componentRef.setInput('hasResults', true);
   fixture.detectChanges();
   return { fixture, el: fixture.nativeElement as HTMLElement, state };
 }

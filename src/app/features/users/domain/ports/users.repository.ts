@@ -6,4 +6,6 @@ export abstract class UsersRepository {
   abstract listUsers(): Promise<UserSummary[]>;
   /** Returns the id of the new account. */
   abstract createUser(user: NewUser): Promise<string>;
+  abstract updateUser(id: string, user: NewUser): Promise<UserSummary>;
+  abstract setActive(id: string, active: boolean): Promise<UserSummary>;
 }

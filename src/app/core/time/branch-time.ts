@@ -55,6 +55,12 @@ export function toBranchTime(utc: string | Date | number): BranchDateTime {
   };
 }
 
+/** UTC millis at 00:00 of the branch's current calendar day (the day the person is working in). */
+export function startOfBranchDayMillis(nowMillis = Date.now()): number {
+  const today = toBranchTime(nowMillis);
+  return Date.UTC(today.year, today.month - 1, today.day) - BRANCH_UTC_OFFSET_MS;
+}
+
 /** `HH:mm` in branch time, e.g. "08:30". */
 export function formatBranchTime(utc: string | Date | number): string {
   const bt = toBranchTime(utc);

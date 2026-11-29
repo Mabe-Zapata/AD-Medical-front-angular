@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppError } from '../../../../core/domain/app-error';
 import {
@@ -91,6 +91,8 @@ describe('CancellationApprovalPage', () => {
   }
 
   beforeEach(async () => {
+    // The fixtures are on 12 Nov 2026: the page hides what is before today, so today is pinned here.
+    vi.setSystemTime(new Date('2026-11-10T12:00:00Z'));
     fakeApproveCancellation = new FakeApproveCancellation();
     fakeList = new FakeListCancellationCandidates();
     fakeList.items = [sampleAppointment, otherAppointment];
@@ -110,10 +112,15 @@ describe('CancellationApprovalPage', () => {
     await settle();
   });
 
-  it('renders search input and combo box selector with loaded appointments', () => {
-    const searchInput = el.querySelector<HTMLInputElement>('#doctor-search');
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows the appointment selector and no search by doctor registration', () => {
     const select = el.querySelector<HTMLSelectElement>('#appointment-select');
-    expect(searchInput).not.toBeNull();
+    expect(el.querySelector('#doctor-search')).toBeNull();
+    expect(el.querySelector('#appointment-id')).toBeNull();
+    expect(el.textContent).not.toContain('UUID');
     expect(select).not.toBeNull();
     expect(el.querySelector('#approval-reason')).not.toBeNull();
     expect(el.querySelector('.callout')?.textContent).toContain('Flujo administrativo');
@@ -123,8 +130,8 @@ describe('CancellationApprovalPage', () => {
     expect(select?.value).toBe(validUuid);
   });
 
-  it('loads confirmed appointments with the page limit and no registration filter', () => {
-    expect(fakeList.calls[0]).toEqual({ status: 'CONFIRMADA', doctorRegistration: null, limit: 100 });
+  it('loads confirmed appointments with the server maximum and no registration filter', () => {
+    expect(fakeList.calls[0]).toEqual({ status: 'CONFIRMADA', doctorRegistration: null, limit: 200 });
   });
 
   it('summary box shows the doctor registration and never the patient or a phone', () => {
@@ -144,46 +151,20 @@ describe('CancellationApprovalPage', () => {
     expect(labels).not.toContain('Paciente');
   });
 
-  it('searches the server by registration number when Buscar is pressed', async () => {
-    const searchInput = el.querySelector<HTMLInputElement>('#doctor-search')!;
-    searchInput.value = 'TEST-MED-0002';
-    searchInput.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-
-    const searchButton = [...el.querySelectorAll<HTMLButtonElement>('button')].find(
-      (b) => b.textContent?.trim() === 'Buscar',
-    )!;
-    searchButton.click();
-    await settle();
-
-    expect(fakeList.calls.at(-1)).toEqual({
-      status: 'CONFIRMADA',
-      doctorRegistration: 'TEST-MED-0002',
-      limit: 100,
+  it('hides the appointments of days before today in branch time and keeps today onwards', () => {
+    const yesterday = { ...sampleAppointment, id: '00000000-0000-4000-8000-00000000aaaa', startUtc: '2026-11-09T15:00:00Z', endUtc: '2026-11-09T15:30:00Z' };
+    const today = { ...sampleAppointment, id: '00000000-0000-4000-8000-00000000bbbb', startUtc: '2026-11-10T15:00:00Z', endUtc: '2026-11-10T15:30:00Z' };
+    fakeList.items = [yesterday, today];
+    (fixture.componentInstance as unknown as { loadAppointments(initial?: boolean): Promise<void> }).loadAppointments();
+    return settle().then(() => {
+      const values = [...el.querySelectorAll<HTMLOptionElement>('#appointment-select option')].map((o) => o.value);
+      expect(values).toContain(today.id);
+      expect(values).not.toContain(yesterday.id);
     });
-    const options = [...el.querySelectorAll<HTMLSelectElement>('#appointment-select option')].filter(
-      (o) => o.value !== '' && o.value !== '__manual__',
-    );
-    expect(options).toHaveLength(1);
-    expect(options[0].value).toBe(otherUuid);
-    expect(options[0].textContent).toContain('TEST-MED-0002');
-  });
-
-  it('says so when the search matches no appointment', async () => {
-    const searchInput = el.querySelector<HTMLInputElement>('#doctor-search')!;
-    searchInput.value = 'TEST-MED-9999';
-    searchInput.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    [...el.querySelectorAll<HTMLButtonElement>('button')]
-      .find((b) => b.textContent?.trim() === 'Buscar')!
-      .click();
-    await settle();
-
-    expect(el.textContent).toContain('No hay citas confirmadas para el registro "TEST-MED-9999"');
   });
 
   it('warns that the list is truncated when a full page comes back', async () => {
-    fakeList.items = Array.from({ length: 100 }, (_, index) => ({
+    fakeList.items = Array.from({ length: 200 }, (_, index) => ({
       ...sampleAppointment,
       id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
     }));
@@ -193,7 +174,7 @@ describe('CancellationApprovalPage', () => {
     reload.click();
     await settle();
 
-    expect(el.textContent).toContain('Se muestran las primeras 100 citas');
+    expect(el.textContent).toContain('Se muestran las primeras 200 citas');
   });
 
   it('offers a retry when the list fails to load, and recovers', async () => {
@@ -238,34 +219,6 @@ describe('CancellationApprovalPage', () => {
     );
   });
 
-  it('accepts a doctor registration number in manual mode and resolves it to the appointment', async () => {
-    const toggleBtn = [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
-      b.textContent?.includes('Ingresar UUID manualmente'),
-    );
-    toggleBtn?.click();
-    fixture.detectChanges();
-
-    const idInput = el.querySelector<HTMLInputElement>('#appointment-id')!;
-    idInput.value = 'TEST-MED-0002';
-    idInput.dispatchEvent(new Event('input'));
-
-    const reasonInput = el.querySelector<HTMLTextAreaElement>('#approval-reason')!;
-    reasonInput.value = 'Autorización buscando por número del médico';
-    reasonInput.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-
-    const form = el.querySelector('form')!;
-    form.dispatchEvent(new Event('submit'));
-    await settle();
-
-    expect(fakeApproveCancellation.calls).toEqual([
-      {
-        appointmentId: otherUuid,
-        reason: 'Autorización buscando por número del médico',
-      },
-    ]);
-  });
-
   it('shows friendly Spanish error on 409 conflict', async () => {
     fakeApproveCancellation.errorToThrow = new AppError('conflict', 'Already approved', undefined, 409);
 
@@ -300,11 +253,7 @@ describe('CancellationApprovalPage', () => {
     );
   });
 
-  it('clears the reason, the search and messages when reset is clicked', async () => {
-    const searchInput = el.querySelector<HTMLInputElement>('#doctor-search')!;
-    searchInput.value = 'TEST-MED-0002';
-    searchInput.dispatchEvent(new Event('input'));
-
+  it('clears the reason and messages when reset is clicked', async () => {
     const reasonInput = el.querySelector<HTMLTextAreaElement>('#approval-reason')!;
     reasonInput.value = 'Texto de prueba';
     reasonInput.dispatchEvent(new Event('input'));
@@ -315,6 +264,5 @@ describe('CancellationApprovalPage', () => {
     await settle();
 
     expect(el.querySelector<HTMLTextAreaElement>('#approval-reason')!.value).toBe('');
-    expect(el.querySelector<HTMLInputElement>('#doctor-search')!.value).toBe('');
   });
 });

@@ -3,7 +3,7 @@ import { provideRouter } from '@angular/router';
 
 import { AppError } from '../../../../core/domain/app-error';
 import { NewUser, UserSummary } from '../../domain/entities/users';
-import { CreateUser, ListUsers } from '../../domain/usecases/users-usecases';
+import { CreateUser, ListUsers, UpdateUser, SetUserActive } from '../../domain/usecases/users-usecases';
 import { UsersPage } from './users.page';
 
 const existing: UserSummary = {
@@ -21,13 +21,25 @@ interface Stubs {
   listFails: boolean;
   createFails: AppError | null;
   created: NewUser[];
+  updated: NewUser[];
+  statuses: boolean[];
 }
 
 function setup(stubs: Partial<Stubs> = {}) {
-  const state: Stubs = { users: [existing], listFails: false, createFails: null, created: [], ...stubs };
+  const state: Stubs = { users: [existing], listFails: false, createFails: null, created: [], updated: [], statuses: [], ...stubs };
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
+      { provide: UpdateUser, useValue: { execute: async (id: string, user: NewUser) => {
+        state.updated.push(user);
+        state.users = state.users.map((u) => u.id === id ? { ...u, ...user } : u);
+        return state.users.find((u) => u.id === id)!;
+      } } },
+      { provide: SetUserActive, useValue: { execute: async (id: string, active: boolean) => {
+        state.statuses.push(active);
+        state.users = state.users.map((u) => u.id === id ? { ...u, active } : u);
+        return state.users.find((u) => u.id === id)!;
+      } } },
       {
         provide: ListUsers,
         useValue: {
@@ -177,5 +189,55 @@ describe('UsersPage', () => {
     expect(el.querySelector<HTMLInputElement>('#first-name')!.value).toBe('Carlos ');
     expect(el.querySelector<HTMLInputElement>('#last-name')!.value).toBe('Gómez ');
     expect(el.querySelector<HTMLInputElement>('#email')!.value).toBe('carlos@lab.test');
+  });
+});
+
+describe('User administration changes', () => {
+  it('removes all whitespace from a typed or pasted email', async () => {
+    const {fixture, el} = setup();
+    await settle(fixture);
+    await openForm(fixture, el);
+    type(el, 'email', ' ana@lab.test \t');
+    await settle(fixture);
+    expect(el.querySelector<HTMLInputElement>('#email')!.value).toBe('ana@lab.test');
+  });
+
+  it('reuses the creation modal to edit an existing doctor without requesting another registration', async () => {
+    const {fixture, el, state} = setup();
+    await settle(fixture);
+    el.querySelector<HTMLButtonElement>('[aria-label="Editar ana@lab.test"]')!.click();
+    await settle(fixture);
+    expect(el.querySelector<HTMLInputElement>('#email')!.value).toBe(existing.email);
+    expect(el.querySelector('#professional-registration')).toBeNull();
+    type(el, 'first-name', 'Ana Maria');
+    type(el, 'email', 'ana.nueva@lab.test');
+    el.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+    await settle(fixture);
+    expect(state.updated[0].firstName).toBe('Ana Maria');
+    expect(state.updated[0].email).toBe('ana.nueva@lab.test');
+    expect(state.created).toHaveLength(0);
+  });
+
+  it('deactivates logically and offers activation afterwards', async () => {
+    const {fixture, el, state} = setup();
+    await settle(fixture);
+    el.querySelector<HTMLButtonElement>('[aria-label="Desactivar ana@lab.test"]')!.click();
+    await settle(fixture);
+    [...el.querySelectorAll<HTMLButtonElement>('app-dialog button')].find((b) => b.textContent?.trim() === 'Desactivar')!.click();
+    await settle(fixture);
+    expect(state.statuses).toEqual([false]);
+    expect(el.querySelector('[aria-label="Activar ana@lab.test"]')).not.toBeNull();
+    expect(state.users).toHaveLength(1);
+  });
+
+  it('does not submit a duplicate email belonging to another account', async () => {
+    const {fixture, el, state} = setup();
+    await settle(fixture);
+    await openForm(fixture, el);
+    fill(el, fixture, {email: existing.email});
+    el.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+    await settle(fixture);
+    expect(el.textContent).toContain('Ya existe una cuenta con ese correo.');
+    expect(state.created).toHaveLength(0);
   });
 });
