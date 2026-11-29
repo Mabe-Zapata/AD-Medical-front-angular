@@ -44,6 +44,8 @@ import {
   ReviewResults,
   UploadReport,
 } from '../../domain/usecases/orders-usecases';
+import { ShadowReport } from '../../domain/entities/shadow';
+import { GetShadowReport } from '../../domain/usecases/shadow-usecases';
 import { ORDER_STATUS_LABELS, PRIORITY_LABELS, TEST_STATUS_LABELS, label } from '../labels';
 import { DecisionFormComponent, DecisionSubmission } from '../widgets/decision-form';
 import { ReviewsState } from '../reviews.state';
@@ -327,11 +329,12 @@ interface OrderDialog {
                       <select
                         class="input"
                         [attr.aria-label]="'Tu lectura de ' + result.analyteName"
-                        [value]="readingFor(result.id)"
                         (change)="setReading(result.id, $event)"
                       >
                         @for (reading of readings; track reading) {
-                          <option [value]="reading">{{ readingLabels[reading] }}</option>
+                          <option [value]="reading" [selected]="reading === readingFor(result.id)">
+                            {{ readingLabels[reading] }}
+                          </option>
                         }
                       </select>
                     </td>
@@ -581,7 +584,11 @@ interface OrderDialog {
         <section class="card stack">
           <h2>Propuesta clínica</h2>
           @if (proposal(); as p) {
-            <app-proposal-view [proposal]="p" />
+            <app-proposal-view
+              [proposal]="p"
+              [diagnostics]="diagnostics()"
+              [diagnosticsNotice]="diagnosticsNotice()"
+            />
             @if (canDecide && p.status === 'PENDIENTE') {
               <h3>Decisión médica</h3>
               <div>
@@ -719,6 +726,10 @@ export class OrderDetailPage {
   protected readonly documents = signal<readonly OrderDocument[]>([]);
   private readonly evaluateOrder = inject(EvaluateOrder);
   private readonly getProposal = inject(GetProposal);
+  private readonly getShadowReport = inject(GetShadowReport);
+  /** Condition readings of this order for the proposal; null until read or when they cannot be. */
+  protected readonly diagnostics = signal<ShadowReport | null>(null);
+  protected readonly diagnosticsNotice = signal<string | null>(null);
   private readonly decideProposal = inject(DecideProposal);
   private readonly reviewOrder = inject(ReviewOrder);
   private readonly listAnalytes = inject(ListAnalytes);
@@ -1207,6 +1218,7 @@ export class OrderDetailPage {
       'evaluate',
       async () => {
         this.proposal.set(await this.evaluateOrder.execute(this.orderId));
+        await this.loadDiagnostics();
         this.notice.set('Propuesta preliminar generada. Revísala y registra tu decisión.');
       },
       EVALUATE_ERRORS,
@@ -1330,5 +1342,28 @@ export class OrderDetailPage {
     }
     this.results.set(await this.listResults.execute(this.orderId));
     this.proposal.set(this.canSeeProposal ? await this.getProposal.execute(this.orderId) : null);
+    await this.loadDiagnostics();
+  }
+
+  /**
+   * The condition readings (anaemia, diabetes, iron, microcytosis), read live with the same engine
+   * as the shadow panel. Read-only: nothing is stored. When they cannot be read the proposal stays,
+   * with a notice in place of the readings.
+   */
+  private async loadDiagnostics(): Promise<void> {
+    if (!this.proposal() || !this.canSeeProposal) {
+      this.diagnostics.set(null);
+      this.diagnosticsNotice.set(null);
+      return;
+    }
+    try {
+      this.diagnostics.set(await this.getShadowReport.execute(this.orderId));
+      this.diagnosticsNotice.set(null);
+    } catch {
+      this.diagnostics.set(null);
+      this.diagnosticsNotice.set(
+        'No pudimos calcular los diagnósticos de esta orden. La propuesta sigue vigente.',
+      );
+    }
   }
 }

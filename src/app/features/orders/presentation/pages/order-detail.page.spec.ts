@@ -463,6 +463,9 @@ describe('OrderDetailPage', () => {
         unit: 'g/dL',
         numericValue: 13.5,
         textValue: null,
+        sampleType: null,
+        sampleContext: null,
+        method: null,
       },
     ]);
     expect(el.textContent).toContain('Resultados registrados.');
@@ -559,6 +562,21 @@ describe('OrderDetailPage', () => {
     expect(el.querySelector('#result-test')).toBeNull();
     expect(sessionStorage.getItem(`medilo.results-draft.${ORDER_ID}`)).toContain(DETAIL_ID);
     sessionStorage.clear();
+  });
+
+  it('the review table shows the reading the system gave, not the first option of the list', async () => {
+    const { fixture, el } = setup(
+      {
+        orderFails: new AppError('forbidden', 'no puede leer la orden', undefined, 403),
+        worklist: [restrictedOrder([{ detailId: DETAIL_ID, status: 'PENDIENTE' }])],
+        results: [{ ...RESULT, interpretation: 'NO_EVALUABLE', systemInterpretation: 'NO_EVALUABLE' }],
+      },
+      ...LAB,
+    );
+    await settle(fixture);
+
+    const select = el.querySelector<HTMLSelectElement>('select[aria-label="Tu lectura de Hemoglobina"]')!;
+    expect(select.selectedOptions[0]?.textContent?.trim()).toBe('No evaluable');
   });
 
   // The laboratory reads its orders from the queue: a 403 on the order itself is the restricted view.

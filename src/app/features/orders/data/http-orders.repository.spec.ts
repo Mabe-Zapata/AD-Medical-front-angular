@@ -113,6 +113,9 @@ describe('HttpOrdersRepository', () => {
           unidad: 'g/dL',
           valor_numerico: 13.5,
           valor_texto: null,
+          tipo_muestra: null,
+          contexto_muestra: null,
+          metodo_analitico: null,
         },
         {
           analito_id: null,
@@ -120,6 +123,9 @@ describe('HttpOrdersRepository', () => {
           unidad: null,
           valor_numerico: null,
           valor_texto: 'Claro',
+          tipo_muestra: null,
+          contexto_muestra: null,
+          metodo_analitico: null,
         },
       ],
     });
@@ -132,6 +138,37 @@ describe('HttpOrdersRepository', () => {
       pruebas: [],
     });
     expect((await result).status).toBe('EN_PROCESO');
+  });
+
+  it('sends the sample type, the fasting context and the method of each analyte', async () => {
+    const result = repository.recordResults(ID, 'd1', [
+      {
+        analyteId: 'a1',
+        analyteName: 'Glucosa en plasma en ayunas',
+        unit: 'mg/dL',
+        numericValue: 95,
+        textValue: null,
+        sampleType: 'plasma',
+        sampleContext: 'AYUNO',
+        method: ' Hexoquinasa ',
+      },
+    ]);
+    const request = http.expectOne(`/api/v1/lab/orders/${ID}/results`);
+
+    expect(request.request.body.resultados[0]).toMatchObject({
+      tipo_muestra: 'plasma',
+      contexto_muestra: 'AYUNO',
+      metodo_analitico: 'Hexoquinasa',
+    });
+    request.flush({
+      id: ID,
+      paciente_id: 'p1',
+      prioridad: 'NORMAL',
+      estado: 'EN_PROCESO',
+      observaciones: null,
+      pruebas: [],
+    });
+    await result;
   });
 
   it('uploads the report as multipart with the field the backend expects', async () => {
