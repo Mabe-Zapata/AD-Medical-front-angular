@@ -236,8 +236,8 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
               <p class="muted">Esa semana no tiene horas de atención para este médico. No se creará nada.</p>
             } @else {
               <p class="muted">
-                Esa semana no tiene tomas de muestras disponibles: los horarios de lunes a sábado de
-                08:00 a 12:00 ya pasaron. Elige otra semana.
+                No quedan horarios de muestras libres esa semana (lunes a sábado, 08:00 a 12:00): ya
+                pasaron o están asignados a otro laboratorista. Elige otra semana.
               </p>
             }
           } @else {
