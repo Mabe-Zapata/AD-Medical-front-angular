@@ -6,6 +6,21 @@ export const CLINIC_CLOSES = '22:00';
 export const STEP_MINUTES = 15;
 export const MAX_WEEKS_AHEAD = 12;
 
+/** Codes the backend sends when it refuses a change to the week in progress. */
+export const FIXED_HOURS_CODE = 'FUERA_DEL_MARGEN';
+export const HOURS_WITH_APPOINTMENTS_CODE = 'HORARIO_CON_CITAS';
+
+/** The message for a refused schedule change, or null when the code is not one of ours. */
+export function scheduleRefusalMessage(code: string | undefined): string | null {
+  if (code === FIXED_HOURS_CODE) {
+    return 'Solo puedes cambiar las horas que empiezan después de dos horas desde ahora. Las anteriores se mantienen como están.';
+  }
+  if (code === HOURS_WITH_APPOINTMENTS_CODE) {
+    return 'Hay pacientes con cita en una de las horas que quieres quitar. Esa cita debe cancelarse o moverse antes de cambiar el horario.';
+  }
+  return null;
+}
+
 export function toMinutes(time: string): number {
   const [hours, minutes] = time.split(':').map(Number);
   return hours * 60 + minutes;

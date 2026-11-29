@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormsModule } from '@angular/forms';
 import Swal from 'sweetalert2';
 
+import { AppError } from '../../../../core/domain/app-error';
 import { describeError } from '../../../../shared/presentation/error-message';
 import { BannerComponent } from '../../../../shared/presentation/atoms/banner';
 import { Crumb } from '../../../../shared/presentation/molecules/breadcrumbs';
@@ -12,6 +13,7 @@ import {
   CLINIC_OPENS,
   blockIssues,
   scheduleProblem,
+  scheduleRefusalMessage,
   timeOptions,
   toMinutes,
 } from '../../domain/policies/work-hours-policy';
@@ -284,9 +286,6 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
             @if (problem()) {
               <p class="field-error" role="status">Corrige los bloques marcados para poder guardar.</p>
             }
-            @if (saveError(); as message) {
-              <app-banner tone="danger">{{ message }}</app-banner>
-            }
             @if (editing()) {
             <div class="row">
               <button type="button" class="btn btn--primary" (click)="save()" [disabled]="saving() || !canSave()">
@@ -354,7 +353,6 @@ export class MyWorkHoursPage {
   protected readonly loading = signal(true);
   protected readonly loadError = signal<string | null>(null);
   protected readonly saving = signal(false);
-  protected readonly saveError = signal<string | null>(null);
   protected readonly effectiveFrom = signal('');
   protected readonly current = signal<readonly WorkBlock[]>([]);
   /** The schedule being edited (from next week on). */
@@ -479,7 +477,6 @@ export class MyWorkHoursPage {
 
   /** Opens the editor on the week in progress, starting from the hours it has now. */
   protected modifyCurrent(): void {
-    this.saveError.set(null);
     this.scope.set('current');
     this.blocks.set([...this.current()]);
   }
@@ -495,14 +492,12 @@ export class MyWorkHoursPage {
       ...ALERT_COLORS,
     });
     if (!choice.isConfirmed) return;
-    this.saveError.set(null);
     this.scope.set('next');
     this.blocks.set([...this.nextSaved()]);
     this.modifying.set(false);
   }
 
   protected async save(): Promise<void> {
-    this.saveError.set(null);
     if (!this.canSave()) return;
     const current = this.scope() === 'current';
     const choice = await Swal.fire({
@@ -531,7 +526,14 @@ export class MyWorkHoursPage {
         ...ALERT_COLORS,
       });
     } catch (error) {
-      this.saveError.set(describeError(error).message);
+      const code = error instanceof AppError ? error.code : undefined;
+      await Swal.fire({
+        icon: 'error',
+        title: 'No pudimos guardar tu horario',
+        text: scheduleRefusalMessage(code) ?? describeError(error).message,
+        confirmButtonText: 'Entendido',
+        ...ALERT_COLORS,
+      });
     } finally {
       this.saving.set(false);
     }
