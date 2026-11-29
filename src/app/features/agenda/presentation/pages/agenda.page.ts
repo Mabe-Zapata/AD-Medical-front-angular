@@ -99,7 +99,11 @@ const BRAND = '#c2410c';
   `,
   template: `
     <div class="stack">
-      <app-page-header area="Agenda médica" title="Agenda del médico" [crumbs]="crumbs">
+      <app-page-header
+        [area]="isLaboratory() ? 'Agenda de muestras' : 'Agenda médica'"
+        [title]="isLaboratory() ? 'Muestras de tu jornada' : 'Agenda del médico'"
+        [crumbs]="crumbs"
+      >
         <p lede class="muted">Consulta las citas programadas de los pacientes en la sucursal.</p>
       </app-page-header>
 
@@ -464,7 +468,7 @@ export class AgendaPage {
 
   protected readonly crumbs: readonly Crumb[] = [
     { label: 'Inicio', link: '/inicio' },
-    { label: 'Agenda del médico' },
+    { label: this.isLaboratory() ? 'Agenda de muestras' : 'Agenda del médico' },
   ];
 
   constructor() {
