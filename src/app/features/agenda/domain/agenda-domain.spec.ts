@@ -52,6 +52,8 @@ class FakeAgendaRepository extends AgendaRepository {
 
   lastNoShowId?: string;
 
+  async markSampleOutcome(_appointmentId: string, _asistio: boolean): Promise<void> {}
+
   async markNoShow(appointmentId: string): Promise<void> {
     this.lastNoShowId = appointmentId;
   }
