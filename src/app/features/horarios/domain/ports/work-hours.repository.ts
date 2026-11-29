@@ -21,9 +21,11 @@ export abstract class WorkHoursRepository {
   abstract listConsultorios(): Promise<Consultorio[]>;
   /** The slots a week would create. Writes nothing. */
   abstract proposeWeek(doctorId: string, weekStart: string): Promise<ProposedSlot[]>;
+  /** Creates the proposed slots of the week; `startsUtc` keeps only the selected ones. */
   abstract generateWeek(
     doctorId: string,
     consultorioId: string,
     weekStart: string,
+    startsUtc?: readonly string[],
   ): Promise<GenerationResult>;
 }

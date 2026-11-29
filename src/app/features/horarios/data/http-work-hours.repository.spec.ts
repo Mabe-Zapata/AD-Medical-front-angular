@@ -101,4 +101,18 @@ describe('HttpWorkHoursRepository', () => {
 
     expect(await pending).toEqual({ created: 12, existing: 3 });
   });
+
+  it('creates only the selected starts when the administrator kept some of them', async () => {
+    const pending = repository.generateWeek('doc-1', 'off-1', '2026-11-30', ['2026-11-30T14:00:00.000Z']);
+    const request = http.expectOne({ method: 'POST', url: `${BASE}/admin/horarios/generar` });
+
+    expect(request.request.body).toEqual({
+      medico_id: 'doc-1',
+      consultorio_id: 'off-1',
+      semana: '2026-11-30',
+      horarios: ['2026-11-30T14:00:00.000Z'],
+    });
+    request.flush({ creados: 1, existentes: 0 });
+    await pending;
+  });
 });

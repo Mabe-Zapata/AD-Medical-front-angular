@@ -128,12 +128,19 @@ export class HttpWorkHoursRepository extends WorkHoursRepository {
     doctorId: string,
     consultorioId: string,
     weekStart: string,
+    startsUtc?: readonly string[],
   ): Promise<GenerationResult> {
     return this.call(async () => {
+      const body = {
+        medico_id: doctorId,
+        consultorio_id: consultorioId,
+        semana: weekStart,
+        ...(startsUtc ? { horarios: [...startsUtc] } : {}),
+      };
       const dto = await firstValueFrom(
         this.http.post<{ creados: number; existentes: number }>(
           `${this.base}/admin/horarios/generar`,
-          { medico_id: doctorId, consultorio_id: consultorioId, semana: weekStart },
+          body,
         ),
       );
       return { created: dto.creados, existing: dto.existentes };
