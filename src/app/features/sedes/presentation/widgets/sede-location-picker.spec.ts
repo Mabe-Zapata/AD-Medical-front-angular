@@ -40,17 +40,26 @@ describe('SedeLocationPicker', () => {
     expect(positions).toEqual([{ latitude: -0.220123, longitude: -78.5123 }]);
   });
 
-  it('places the sede when the typed address is exactly one of the suggested options', () => {
+  it('lists the addresses the search finds, and places the sede when one is clicked', async () => {
+    vi.useFakeTimers();
+    const search = TestBed.inject(AddressSearch) as unknown as { search: () => Promise<unknown> };
+    search.search = vi.fn(async () => [{ label: 'Av. Amazonas, Quito', latitude: -0.18, longitude: -78.48 }]);
     const picker = fixture.componentInstance as unknown as {
-      suggestions: { set: (value: unknown) => void };
       onType: (event: Event) => void;
     };
-    picker.suggestions.set([{ label: 'Av. Amazonas, Quito', latitude: -0.18, longitude: -78.48 }]);
 
-    picker.onType({ target: { value: 'Av. Amazonas, Quito' } } as unknown as Event);
+    picker.onType({ target: { value: 'Amazonas' } } as unknown as Event);
+    await vi.advanceTimersByTimeAsync(400);
+    fixture.detectChanges();
 
-    expect(addresses).toEqual(['Av. Amazonas, Quito', 'Av. Amazonas, Quito']);
+    const options = Array.from(fixture.nativeElement.querySelectorAll('[role="option"]')) as HTMLButtonElement[];
+    expect(options.map((option) => option.textContent?.trim())).toEqual(['Av. Amazonas, Quito']);
+
+    options[0]?.click();
+
+    expect(addresses).toEqual(['Amazonas', 'Av. Amazonas, Quito']);
     expect(positions).toEqual([{ latitude: -0.18, longitude: -78.48 }]);
+    vi.useRealTimers();
   });
 
   it('removes the position without changing the address text', () => {
