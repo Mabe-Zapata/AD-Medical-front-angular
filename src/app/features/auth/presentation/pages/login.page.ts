@@ -2,9 +2,9 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { APP_SETTINGS } from '../../../../core/config/app-settings';
-import { BannerComponent } from '../../../../shared/presentation/atoms/banner';
 import { LogoComponent } from '../../../../shared/presentation/atoms/logo';
-import { ErrorView, describeError } from '../../../../shared/presentation/error-message';
+import { describeError } from '../../../../shared/presentation/error-message';
+import Swal from 'sweetalert2';
 import { SessionState } from '../session.state';
 import { Credentials, LoginFormComponent } from '../widgets/login-form';
 
@@ -16,7 +16,7 @@ export function safeRedirect(target: string | null): string {
 /** Container: talks to the session and the router; the form itself is presentational. */
 @Component({
   selector: 'app-login-page',
-  imports: [LoginFormComponent, BannerComponent, LogoComponent, RouterLink],
+  imports: [LoginFormComponent, LogoComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="wrap">
@@ -85,15 +85,6 @@ export function safeRedirect(target: string | null): string {
           <p class="eyebrow"><span class="bar"></span>Acceso del personal</p>
           <h1>Iniciar sesión</h1>
           <p class="muted lead-text">Acceso para médicos, laboratoristas y administradores.</p>
-
-          @if (expired) {
-            <app-banner tone="warning">Tu sesión expiró. Inicia sesión de nuevo.</app-banner>
-          }
-          @if (error(); as e) {
-            <app-banner tone="danger">
-              {{ e.message }}
-            </app-banner>
-          }
 
           <app-login-form [busy]="busy()" (submitted)="onSubmit($event)" />
           <p class="forgot"><a routerLink="/recuperar-contrasena">¿Olvidaste tu contraseña?</a></p>
@@ -465,21 +456,37 @@ export class LoginPage {
   private readonly route = inject(ActivatedRoute);
 
   protected readonly busy = signal(false);
-  protected readonly error = signal<ErrorView | null>(null);
   protected readonly expired = this.route.snapshot.queryParamMap.get('motivo') === 'expirada';
+  constructor() {
+    if (this.expired) {
+      void Swal.fire({
+        icon: 'warning',
+        title: 'Tu sesión expiró',
+        text: 'Inicia sesión de nuevo para continuar.',
+        confirmButtonText: 'Entendido',
+        confirmButtonColor: '#c2410c',
+      });
+    }
+  }
+
   protected readonly portalUrl =
     inject(APP_SETTINGS, { optional: true })?.patientPortalUrl ?? null;
 
   protected async onSubmit({ email, password }: Credentials): Promise<void> {
     this.busy.set(true);
-    this.error.set(null);
     try {
       await this.session.signIn(email, password);
       await this.router.navigateByUrl(
         safeRedirect(this.route.snapshot.queryParamMap.get('redirect')),
       );
     } catch (error) {
-      this.error.set(describeError(error));
+      await Swal.fire({
+        icon: 'error',
+        title: 'No pudimos iniciar sesión',
+        text: describeError(error).message,
+        confirmButtonText: 'Entendido',
+        confirmButtonColor: '#c2410c',
+      });
     } finally {
       this.busy.set(false);
     }
