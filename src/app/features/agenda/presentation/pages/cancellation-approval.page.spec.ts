@@ -163,6 +163,17 @@ describe('CancellationApprovalPage', () => {
     });
   });
 
+  it('leaves out the appointments that already have an approval', async () => {
+    const approved = { ...sampleAppointment, id: '00000000-0000-4000-8000-00000000cccc', hasApproval: true };
+    fakeList.items = [approved, otherAppointment];
+    (fixture.componentInstance as unknown as { loadAppointments(initial?: boolean): Promise<void> }).loadAppointments();
+    await settle();
+
+    const values = [...el.querySelectorAll<HTMLOptionElement>('#appointment-select option')].map((o) => o.value);
+    expect(values).not.toContain(approved.id);
+    expect(values).toContain(otherUuid);
+  });
+
   it('warns that the list is truncated when a full page comes back', async () => {
     fakeList.items = Array.from({ length: 200 }, (_, index) => ({
       ...sampleAppointment,
