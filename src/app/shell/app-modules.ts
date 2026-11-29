@@ -16,6 +16,14 @@ export interface AppModule {
 
 export const APP_MODULES: readonly AppModule[] = [
   {
+    title: 'Agenda de muestras',
+    description: 'Marcar la asistencia a las tomas de muestras de tu jornada.',
+    link: '/agenda',
+    anyOf: [],
+    roles: ['LABORATORISTA'],
+    pendingNote: null,
+  },
+  {
     title: 'Agenda del médico',
     description: 'Consultar las citas programadas de los pacientes.',
     link: '/agenda',
