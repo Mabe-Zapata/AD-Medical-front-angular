@@ -146,7 +146,7 @@ const LIST_LIMIT = 200;
                 >
                   <option value="">-- Selecciona una cita --</option>
                   @for (appt of appointments(); track appt.id) {
-                    <option [value]="appt.id" [disabled]="appt.hasApproval" [selected]="selectedOption() === appt.id">
+                    <option [value]="appt.id" [selected]="selectedOption() === appt.id">
                       {{ formatAppointmentOption(appt) }}
                     </option>
                   }
@@ -304,9 +304,10 @@ export class CancellationApprovalPage implements OnInit {
         limit: LIST_LIMIT,
       });
       // Only today onwards: an appointment already past cannot be authorized for cancellation.
+      // Already approved ones are left out: there is nothing left to authorize.
       const from = startOfBranchDayMillis();
       const upcoming = items
-        .filter((a) => parseUtcMillis(a.startUtc) >= from)
+        .filter((a) => !a.hasApproval && parseUtcMillis(a.startUtc) >= from)
         .sort((a, b) => parseUtcMillis(a.startUtc) - parseUtcMillis(b.startUtc));
       this.appointments.set(upcoming);
       if (initial) {
@@ -325,7 +326,7 @@ export class CancellationApprovalPage implements OnInit {
   private selectInitialAppointment(items: readonly CancellationCandidate[]): void {
     const currentId = this.appointmentId().trim().toLowerCase();
     const found = currentId ? items.find((a) => a.id.toLowerCase() === currentId) : undefined;
-    const pick = found ?? items.find((a) => !a.hasApproval) ?? items[0];
+    const pick = found ?? items[0];
     this.selectedOption.set(pick?.id ?? '');
     this.appointmentId.set(pick?.id ?? '');
   }
@@ -338,7 +339,7 @@ export class CancellationApprovalPage implements OnInit {
       this.selectedOption.set(kept.id);
       return;
     }
-    const first = items.find((a) => !a.hasApproval) ?? items[0];
+    const first = items[0];
     this.selectedOption.set(first?.id ?? '');
     this.appointmentId.set(first?.id ?? '');
   }
@@ -399,7 +400,7 @@ export class CancellationApprovalPage implements OnInit {
     this.notice.set(null);
     this.error.set(null);
     const items = this.appointments();
-    const first = items.find((a) => !a.hasApproval) ?? items[0];
+    const first = items[0];
     this.selectedOption.set(first?.id ?? '');
     this.appointmentId.set(first?.id ?? '');
   }
