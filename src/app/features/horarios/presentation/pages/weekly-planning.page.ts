@@ -236,8 +236,8 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
               <p class="muted">Esa semana no tiene horas de atención para este médico. No se creará nada.</p>
             } @else {
               <p class="muted">
-                Esa semana no tiene tomas de muestras disponibles: los horarios de lunes a viernes de
-                08:00 a 12:00 ya pasaron. Elige una semana que todavía no empezó.
+                Esa semana no tiene tomas de muestras disponibles: los horarios de lunes a sábado de
+                08:00 a 12:00 ya pasaron. Elige otra semana.
               </p>
             }
           } @else {
@@ -249,10 +249,27 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
                 Seleccionados: {{ visibleSelectedCount() }}.
               }
             </p>
+            <div class="row" role="group" aria-label="Filtrar por día" style="flex-wrap: wrap; gap: 8px">
+              @for (day of ['', ...proposalDays()]; track day) {
+                <button
+                  type="button"
+                  class="btn btn--small"
+                  [class.btn--primary]="dayFilter() === day"
+                  [attr.aria-pressed]="dayFilter() === day"
+                  (click)="chooseDay(day)"
+                >
+                  {{ day || 'Todos los días' }}
+                </button>
+              }
+            </div>
             @if (!weekConfirmed()) {
               <div class="row">
-                <button type="button" class="btn btn--small btn--ghost" (click)="selectAll(true)">Seleccionar todos</button>
-                <button type="button" class="btn btn--small btn--ghost" (click)="selectAll(false)">Quitar todos</button>
+                <button type="button" class="btn btn--small btn--ghost" (click)="selectAll(true)">
+                  {{ dayFilter() ? 'Seleccionar este día' : 'Seleccionar todos' }}
+                </button>
+                <button type="button" class="btn btn--small btn--ghost" (click)="selectAll(false)">
+                  {{ dayFilter() ? 'Quitar este día' : 'Quitar todos' }}
+                </button>
               </div>
             }
             <div class="table-wrap">
@@ -285,7 +302,7 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
                 </tbody>
               </table>
             </div>
-            <app-paginator [total]="slots.length" [state]="pager" />
+            <app-paginator [total]="filteredSlots().length" [state]="pager" />
           }
         }
       </section>
@@ -390,7 +407,16 @@ export class WeeklyPlanningPage {
   protected readonly visibleSelectedCount = computed(
     () => this.visibleSlots().filter((slot) => this.selected().has(slot.startUtc)).length,
   );
-  protected readonly pagedSlots = computed(() => this.pager.slice(this.visibleSlots()));
+  /** The day shown in the table; '' shows the whole week. */
+  protected readonly dayFilter = signal('');
+  protected readonly proposalDays = computed(() => [
+    ...new Set(this.visibleSlots().map((slot) => this.dayOf(slot.startUtc))),
+  ]);
+  protected readonly filteredSlots = computed(() => {
+    const day = this.dayFilter();
+    return this.visibleSlots().filter((slot) => !day || this.dayOf(slot.startUtc) === day);
+  });
+  protected readonly pagedSlots = computed(() => this.pager.slice(this.filteredSlots()));
 
   constructor() {
     void this.loadLists();
@@ -449,6 +475,7 @@ export class WeeklyPlanningPage {
         this.mode() === 'medico'
           ? await this.proposeWeek.execute(this.doctorId(), this.week())
           : await this.proposeLaboratoryWeek.execute(this.laboratoristId(), this.week());
+      this.dayFilter.set('');
       this.proposal.set(proposal.slots);
       this.weekConfirmed.set(proposal.confirmed);
       this.selected.set(new Set(proposal.slots.map((slot) => slot.startUtc)));
@@ -514,8 +541,23 @@ export class WeeklyPlanningPage {
       .filter((start) => Date.parse(start) >= from && Date.parse(start) < from + HOUR_MS);
   }
 
+  protected chooseDay(day: string): void {
+    this.dayFilter.set(day);
+    this.pager.page.set(0);
+  }
+
+  /** Selects or clears the day on screen; the whole week when no day is filtered. */
   protected selectAll(on: boolean): void {
-    this.selected.set(on ? new Set((this.proposal() ?? []).map((slot) => slot.startUtc)) : new Set());
+    const day = this.dayFilter();
+    this.selected.update((set) => {
+      const next = new Set(set);
+      for (const { startUtc } of this.proposal() ?? []) {
+        if (day && this.dayOf(startUtc) !== day) continue;
+        if (on) next.add(startUtc);
+        else next.delete(startUtc);
+      }
+      return next;
+    });
   }
 
   /** The proposed starts the administrator kept, in proposal order. */
