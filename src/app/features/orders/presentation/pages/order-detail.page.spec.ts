@@ -1,10 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
+import { vi } from 'vitest';
 
 import { AppError } from '../../../../core/domain/app-error';
 import { SessionState } from '../../../auth/presentation/session.state';
 import { ListAnalytes } from '../../../knowledge/domain/usecases/knowledge-usecases';
-import { LabOrder, LabResult, OrderDocument, Proposal } from '../../domain/entities/orders';
+import { LabOrder, LabResult, OrderDocument, Proposal, WorklistOrder } from '../../domain/entities/orders';
 import {
   ConfirmOrder,
   DecideProposal,
@@ -80,6 +81,7 @@ interface Stubs {
   downloadFails: AppError | null;
   documents: OrderDocument[];
   results: LabResult[];
+  worklist: WorklistOrder[];
   calls: Record<string, unknown[][]>;
 }
 
@@ -116,6 +118,7 @@ function setup(stubs: Partial<Stubs>, ...granted: string[]) {
     downloadFails: null,
     documents: [],
     results: [RESULT],
+    worklist: [],
     calls: {},
     ...stubs,
   };
@@ -149,7 +152,7 @@ function setup(stubs: Partial<Stubs>, ...granted: string[]) {
       { provide: EditShadowFinding, useValue: { execute: async () => '' } },
       { provide: ListShadowEdits, useValue: { execute: async () => [] } },
       { provide: GetProposal, useValue: { execute: async () => state.proposal } },
-      { provide: ListWorklist, useValue: { execute: async () => [] } },
+      { provide: ListWorklist, useValue: { execute: async () => state.worklist } },
       { provide: ListOrderDocuments, useValue: { execute: async () => state.documents } },
       {
         provide: DownloadDocument,
@@ -543,6 +546,69 @@ describe('OrderDetailPage', () => {
     expect(el.querySelector('#result-test')).toBeNull();
     expect(sessionStorage.getItem(`medilo.results-draft.${ORDER_ID}`)).toContain(DETAIL_ID);
     sessionStorage.clear();
+  });
+
+  // The laboratory reads its orders from the queue: a 403 on the order itself is the restricted view.
+  const restrictedOrder = (pendingTests: { detailId: string; status: string }[]): WorklistOrder => ({
+    id: ORDER_ID,
+    origin: 'MEDICO',
+    priority: 'NORMAL',
+    status: 'EN_PROCESO',
+    orderedAt: '2026-11-20T10:00:00Z',
+    patientName: 'Ana López',
+    tests: pendingTests.map((t) => ({ ...t, testTypeId: 't-1-aaaa-bbbb', name: 'Hemograma completo' })),
+  });
+
+  async function saveOneTest(fixture: { componentInstance: unknown }) {
+    const component = fixture.componentInstance as unknown as {
+      saveResults(s: { detailId: string; results: unknown[] }): Promise<void>;
+      onDialog(value: string): void;
+    };
+    await component.saveResults({ detailId: DETAIL_ID, results: [] });
+    component.onDialog('ok');
+  }
+
+  it('after a save with tests still pending, the laboratory stays on the order it was filling in', async () => {
+    const { fixture, state } = setup(
+      {
+        orderFails: new AppError('forbidden', 'no puede leer la orden', undefined, 403),
+        worklist: [
+          restrictedOrder([
+            { detailId: DETAIL_ID, status: 'PENDIENTE' },
+            { detailId: OTHER_DETAIL, status: 'PENDIENTE' },
+          ]),
+        ],
+      },
+      ...LAB,
+    );
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await settle(fixture);
+    state.worklist = [restrictedOrder([{ detailId: OTHER_DETAIL, status: 'PENDIENTE' }])];
+
+    await saveOneTest(fixture);
+    await settle(fixture);
+
+    expect(navigate).not.toHaveBeenCalled();
+    navigate.mockRestore();
+  });
+
+  it('after the last pending test is saved, the laboratory goes back to the queue with the saved notice', async () => {
+    const { fixture, state } = setup(
+      {
+        orderFails: new AppError('forbidden', 'no puede leer la orden', undefined, 403),
+        worklist: [restrictedOrder([{ detailId: DETAIL_ID, status: 'PENDIENTE' }])],
+      },
+      ...LAB,
+    );
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await settle(fixture);
+    state.worklist = [];
+
+    await saveOneTest(fixture);
+    await settle(fixture);
+
+    expect(navigate).toHaveBeenCalledWith(['/ordenes'], { queryParams: { guardado: '1' } });
+    navigate.mockRestore();
   });
 });
 

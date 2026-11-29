@@ -912,9 +912,21 @@ export class OrderDetailPage {
     }
   }
 
+  /**
+   * The laboratory stays on the order while it has tests still pending, refreshed so the saved test
+   * shows as done. A completed order leaves the queue, and the laboratory can no longer read it: then
+   * it goes back to the queue, where the next pending order is one click away.
+   */
   private async leaveAfterSent(): Promise<void> {
-    // The laboratory goes back to its queue, where the next pending order is one click away.
-    if (this.restricted()) await this.router.navigate(['/ordenes'], { queryParams: { guardado: '1' } });
+    if (!this.restricted()) return;
+    this.closeModal();
+    await this.loadQueueItem();
+    if (this.queueItem() === null) {
+      await this.router.navigate(['/ordenes'], { queryParams: { guardado: '1' } });
+      return;
+    }
+    await this.loadResultsForReview();
+    this.notice.set('Resultados registrados. Esta orden tiene pruebas pendientes.');
   }
 
   protected readingFor(resultId: string): Reading {
