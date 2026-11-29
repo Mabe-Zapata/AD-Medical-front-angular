@@ -177,11 +177,13 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
 
       <section class="card stack">
         <h2>2. Revisa la propuesta</h2>
-        <div class="row">
-          <button type="button" class="btn btn--primary" (click)="preview()" [disabled]="!canPreview() || previewing()">
-            {{ previewing() ? 'Calculando…' : 'Ver propuesta' }}
-          </button>
-        </div>
+        @if (!proposal()) {
+          <div class="row">
+            <button type="button" class="btn btn--primary" (click)="preview()" [disabled]="!canPreview() || previewing()">
+              {{ previewing() ? 'Calculando…' : 'Ver propuesta' }}
+            </button>
+          </div>
+        }
         @if (previewError(); as message) {
           <app-banner tone="danger">{{ message }}</app-banner>
         }
@@ -249,7 +251,9 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
               Se crearon {{ done.created }} horarios. {{ done.existing }} ya existían y no se repitieron.
             </app-banner>
           }
-          @if (!confirming()) {
+          @if (weekConfirmed()) {
+            <p class="muted small">Esta semana ya está generada. No hay horarios nuevos que crear.</p>
+          } @else if (!confirming()) {
             <div class="row">
               <button type="button" class="btn btn--primary" (click)="confirming.set(true)" [disabled]="!consultorioId() || generating() || selectedCount() === 0">
                 Generar semana
@@ -299,6 +303,8 @@ export class WeeklyPlanningPage {
   /** UTC starts of the proposed slots the administrator keeps; all of them by default. */
   protected readonly selected = signal<ReadonlySet<string>>(new Set());
   protected readonly selectedCount = computed(() => this.selected().size);
+  /** The administrator already generated this week: nothing more to create. */
+  protected readonly weekConfirmed = signal(false);
 
   protected readonly confirming = signal(false);
   protected readonly generating = signal(false);
@@ -351,9 +357,10 @@ export class WeeklyPlanningPage {
     this.result.set(null);
     this.confirming.set(false);
     try {
-      const slots = await this.proposeWeek.execute(this.doctorId(), this.week());
-      this.proposal.set(slots);
-      this.selected.set(new Set(slots.map((slot) => slot.startUtc)));
+      const proposal = await this.proposeWeek.execute(this.doctorId(), this.week());
+      this.proposal.set(proposal.slots);
+      this.weekConfirmed.set(proposal.confirmed);
+      this.selected.set(new Set(proposal.slots.map((slot) => slot.startUtc)));
       this.pager.page.set(0);
     } catch (error) {
       this.proposal.set(null);
@@ -376,6 +383,7 @@ export class WeeklyPlanningPage {
         ),
       );
       this.confirming.set(false);
+      this.weekConfirmed.set(true);
     } catch (error) {
       this.generateError.set(describeError(error).message);
     } finally {
@@ -445,6 +453,7 @@ export class WeeklyPlanningPage {
 
   private resetProposal(): void {
     this.proposal.set(null);
+    this.weekConfirmed.set(false);
     this.previewError.set(null);
     this.result.set(null);
     this.confirming.set(false);

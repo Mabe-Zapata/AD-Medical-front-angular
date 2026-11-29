@@ -4,6 +4,7 @@ import {
   DoctorOption,
   GenerationResult,
   ProposedSlot,
+  WeekProposal,
   WorkBlock,
 } from '../entities/work-hours';
 
@@ -20,7 +21,7 @@ export abstract class WorkHoursRepository {
   abstract getDoctorHours(doctorId: string): Promise<DoctorHours>;
   abstract listConsultorios(): Promise<Consultorio[]>;
   /** The slots a week would create. Writes nothing. */
-  abstract proposeWeek(doctorId: string, weekStart: string): Promise<ProposedSlot[]>;
+  abstract proposeWeek(doctorId: string, weekStart: string): Promise<WeekProposal>;
   /** Creates the proposed slots of the week; `startsUtc` keeps only the selected ones. */
   abstract generateWeek(
     doctorId: string,
