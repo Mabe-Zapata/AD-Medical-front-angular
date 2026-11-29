@@ -534,10 +534,10 @@ interface OrderDialog {
                 [testAnalytes]="testAnalytes()"
                 [busy]="busy() === 'results'"
                 [initialDetailId]="initialDetail"
-                [draft]="draft()"
-                (state)="formState.set($event)"
+                [draft]="draftOf(initialDetail)"
+                [batch]="true"
                 (back)="requestCloseResults()"
-                (submitted)="saveResults($event)"
+                (submitted)="saveAll()"
               />
             } @else {
               @for (test of pendingTests(); track test.detailId) {
@@ -547,19 +547,21 @@ interface OrderDialog {
                   [testAnalytes]="analytesOf(test.testTypeId)"
                   [busy]="busy() === 'results'"
                   [initialDetailId]="test.detailId"
-                  [draft]="draft()"
+                  [draft]="draftOf(test.detailId)"
                   [failure]="failureOf(test.detailId)"
-                  (state)="formState.set($event)"
+                  [batch]="true"
                   (back)="requestCloseResults()"
-                  (submitted)="saveResults($event)"
+                  (submitted)="saveAll()"
                 />
               }
             }
-            @if (pendingTests().length > 1) {
-              <button class="btn btn--primary" type="button" [disabled]="busy() === 'results'" (click)="saveAll()">
-                Guardar todas las pruebas
-              </button>
-            }
+            <button class="btn btn--primary" type="button" [disabled]="busy() === 'results'" (click)="saveAll()">
+              @if (busy() === 'results') {
+                <span class="spinner" aria-hidden="true"></span> Guardando…
+              } @else {
+                Guardar resultados
+              }
+            </button>
           </app-modal>
         }
 
@@ -774,7 +776,6 @@ export class OrderDetailPage {
   protected readonly analytes = signal<readonly AnalyteOption[]>([]);
   protected readonly restricted = signal(false);
   /** What the open results form holds, reported by the form on every change. */
-  protected readonly formState = signal<{ dirty: boolean; draft: ResultsFormDraft } | null>(null);
   protected readonly draft = signal<ResultsDraft | null>(null);
   protected readonly dialog = signal<OrderDialog | null>(null);
   /** The laboratory's queue entry for this order: its tests carry names, the order itself is closed. */
@@ -842,7 +843,6 @@ export class OrderDetailPage {
 
   protected closeModal(): void {
     this.modal.set(null);
-    this.formState.set(null);
   }
 
   /** Opens the results form, with the draft saved in this browser for this order if there is one. */
@@ -879,7 +879,7 @@ export class OrderDetailPage {
   protected requestCloseResults(): void {
     // A decision is already on screen (Escape reaches both the modal and the dialog): keep it.
     if (this.dialog()) return;
-    if (!this.formState()?.dirty) {
+    if (this.typedSections().length === 0) {
       this.closeModal();
       return;
     }
@@ -910,9 +910,21 @@ export class OrderDetailPage {
     if (kind === 'confirm' && value === 'upload') document.getElementById('report-file')?.focus();
   }
 
+  /** The sections of the results form that have something typed in them, as a draft would keep them. */
+  private typedSections(): ResultsFormDraft[] {
+    return this.sections()
+      .map((section) => section.snapshot())
+      .filter((draft) => draft.rows.some((row) => row.value.trim() !== ''));
+  }
+
+  /** The draft of one test, if the person left typed results for it in this browser. */
+  protected draftOf(detailId: string): ResultsFormDraft | null {
+    return this.draft()?.sections.find((section) => section.detailId === detailId) ?? null;
+  }
+
   private saveDraft(): void {
-    const state = this.formState();
-    const saved = state !== null && writeResultsDraft({ orderId: this.orderId, ...state.draft });
+    const sections = this.typedSections();
+    const saved = sections.length > 0 && writeResultsDraft({ orderId: this.orderId, sections });
     this.closeModal();
     if (!saved) {
       this.dialog.set({
@@ -1018,27 +1030,6 @@ export class OrderDetailPage {
     );
   }
 
-  protected async saveResults({ detailId, results }: ResultsSubmission): Promise<void> {
-    await this.run(
-      'results',
-      async () => {
-        await this.recordResults.execute(this.orderId, detailId, results);
-        this.notice.set('Resultados registrados.');
-      },
-      RESULTS_ERRORS,
-    );
-    if (this.error()) return;
-    clearResultsDraft(this.orderId);
-    this.draft.set(null);
-    this.dialog.set({
-      kind: 'sent',
-      title: 'Resultado enviado',
-      message: 'Los resultados de la prueba quedaron registrados.',
-      actions: [{ label: 'Entendido', value: 'ok', tone: 'primary' }],
-      dismiss: 'ok',
-    });
-  }
-
   protected async loadTestAnalytes(testTypeId: string): Promise<void> {
     let analytes: readonly TestAnalyte[] = [];
     try {
@@ -1131,6 +1122,7 @@ export class OrderDetailPage {
     }
     clearResultsDraft(this.orderId);
     this.draft.set(null);
+    this.notice.set('Resultados registrados.');
     this.dialog.set({
       kind: 'sent',
       title: saved === 1 ? 'Resultado enviado' : 'Resultados enviados',

@@ -155,13 +155,15 @@ export interface ResultsFormDraft {
         <button class="btn btn--small" type="button" [disabled]="rows.length >= max" (click)="addRow()">
           + Agregar otro resultado
         </button>
-        <button class="btn btn--primary" type="submit" [disabled]="busy() || analytes().length === 0">
-          @if (busy()) {
-            <span class="spinner" aria-hidden="true"></span> Guardando…
-          } @else {
-            Guardar resultados
-          }
-        </button>
+        @if (!batch()) {
+          <button class="btn btn--primary" type="submit" [disabled]="busy() || analytes().length === 0">
+            @if (busy()) {
+              <span class="spinner" aria-hidden="true"></span> Guardando…
+            } @else {
+              Guardar resultados
+            }
+          </button>
+        }
       </footer>
     </form>
   `,
@@ -246,6 +248,8 @@ export class ResultsFormComponent implements OnInit {
   readonly busy = input(false);
   /** Why the last save of this test did not go through, shown on its card until it is saved. */
   readonly failure = input<string | null>(null);
+  /** The page saves every test at once from its own button: then this form has no save button. */
+  readonly batch = input(false);
   readonly submitted = output<ResultsSubmission>();
   /** What the person typed and whether it differs from what was on screen when the form opened. */
   readonly state = output<{ dirty: boolean; draft: ResultsFormDraft }>();
