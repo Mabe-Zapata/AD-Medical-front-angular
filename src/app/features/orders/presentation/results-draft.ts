@@ -1,8 +1,12 @@
 import { ResultsFormDraft } from './widgets/results-form';
 
-/** A results form not sent yet, for one order. Kept in this browser tab only; the server never sees it. */
-export interface ResultsDraft extends ResultsFormDraft {
+/**
+ * The results typed but not sent for one order: one section per test that has something written in it.
+ * Kept in this browser tab only; the server never sees it.
+ */
+export interface ResultsDraft {
   readonly orderId: string;
+  readonly sections: readonly ResultsFormDraft[];
 }
 
 const PREFIX = 'medilo.results-draft.';

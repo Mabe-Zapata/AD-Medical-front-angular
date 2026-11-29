@@ -16,15 +16,17 @@ import { PageHeaderComponent } from '../../../../shared/presentation/organisms/p
 import { ROLE_LABELS } from '../../../auth/domain/policies/staff-access';
 import { ASSIGNABLE_ROLES, UserSummary } from '../../domain/entities/users';
 import { userProblems } from '../../domain/policies/user-policies';
-import { CreateUser, ListUsers } from '../../domain/usecases/users-usecases';
+import { CreateUser, ListUsers, UpdateUser, SetUserActive } from '../../domain/usecases/users-usecases';
 import { ModalComponent } from '../../../../shared/presentation/organisms/modal';
 import { PaginatorComponent } from '../../../../shared/presentation/molecules/paginator';
 import { PageState } from '../../../../shared/presentation/pagination';
 
+import { DialogAction, DialogComponent } from '../../../../shared/presentation/organisms/dialog';
+
 /** Container: lists the accounts and lets an administrator create one. */
 @Component({
   selector: 'app-users-page',
-  imports: [FormsModule, BannerComponent, ChipComponent, ModalComponent, PaginatorComponent, PageHeaderComponent],
+  imports: [DialogComponent, FormsModule, BannerComponent, ChipComponent, ModalComponent, PaginatorComponent, PageHeaderComponent],
   styles: `
     .back {
       font-weight: 700;
@@ -137,6 +139,7 @@ import { PageState } from '../../../../shared/presentation/pagination';
                   <th>Correo</th>
                   <th>Roles</th>
                   <th>Estado</th>
+                  <th>Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -154,6 +157,20 @@ import { PageState } from '../../../../shared/presentation/pagination';
                         {{ user.active ? 'Activa' : 'Inactiva' }}
                       </app-chip>
                     </td>
+                    <td>
+                      <div class="row">
+                        <button class="btn btn--small" type="button" [disabled]="saving() || changingStatus() !== null"
+                          [attr.aria-label]="'Editar ' + user.email" (click)="editUser(user)">
+                          <i class="bx bx-edit-alt" aria-hidden="true"></i> Editar
+                        </button>
+                        <button class="btn btn--small" type="button" [disabled]="saving() || changingStatus() !== null"
+                          [attr.aria-label]="(user.active ? 'Desactivar ' : 'Activar ') + user.email"
+                          (click)="statusTarget.set(user)">
+                          <i class="bx" [class.bx-user-x]="user.active" [class.bx-user-check]="!user.active" aria-hidden="true"></i>
+                          {{ changingStatus() === user.id ? 'Guardando…' : (user.active ? 'Desactivar' : 'Activar') }}
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 }
               </tbody>
@@ -163,11 +180,19 @@ import { PageState } from '../../../../shared/presentation/pagination';
         }
       </section>
 
+      @if (actionError(); as text) {
+        <app-banner tone="danger">{{ text }}</app-banner>
+      }
+      @if (statusTarget(); as target) {
+        <app-dialog [title]="target.active ? 'Desactivar cuenta' : 'Activar cuenta'"
+          [message]="(target.active ? 'Se impedirá el acceso de ' : 'Se permitirá el acceso de ') + target.email + '. Sus datos e historial se conservarán.'"
+          [actions]="statusActions(target)" dismissValue="cancel" (chosen)="changeStatus($event, target)" />
+      }
       @if (creating()) {
         <app-modal
-          tag="Nueva cuenta"
-          headline="Crea una cuenta del personal"
-          [bullets]="bullets"
+          [tag]="editing() ? 'Editar cuenta' : 'Nueva cuenta'"
+          [headline]="editing() ? 'Edita los datos de la cuenta' : 'Crea una cuenta del personal'"
+          [bullets]="editing() ? editBullets : bullets"
           (closed)="closeForm()"
         >
           @if (error(); as e) {
@@ -185,6 +210,7 @@ import { PageState } from '../../../../shared/presentation/pagination';
                   id="first-name"
                   class="input"
                   name="firstName"
+                  data-policy="letters"
                   maxlength="100"
                   placeholder="ej. María Carmen"
                   autocomplete="given-name"
@@ -204,6 +230,7 @@ import { PageState } from '../../../../shared/presentation/pagination';
                   id="last-name"
                   class="input"
                   name="lastName"
+                  data-policy="letters"
                   maxlength="100"
                   placeholder="ej. Pérez Gómez"
                   autocomplete="family-name"
@@ -230,6 +257,7 @@ import { PageState } from '../../../../shared/presentation/pagination';
                 autocomplete="email"
                 [value]="email()"
                 (input)="onEmailInput($event)"
+                (keydown.space)="$event.preventDefault()"
               />
               <span class="hint counter">{{ email().length }} / 255</span>
               @if (emailError(); as err) {
@@ -260,7 +288,7 @@ import { PageState } from '../../../../shared/presentation/pagination';
               }
             </div>
 
-            @if (selectedRole() === 'MEDICO') {
+            @if (needsRegistration()) {
               <div class="field">
                 <label for="professional-registration">
                   <strong>Registro profesional</strong> <span class="required" aria-hidden="true">*</span>
@@ -284,9 +312,9 @@ import { PageState } from '../../../../shared/presentation/pagination';
             <div class="modal-actions">
               <button class="btn btn--primary" type="submit" [disabled]="saving()">
                 @if (saving()) {
-                  <span class="spinner" aria-hidden="true"></span> Creando…
+                  <span class="spinner" aria-hidden="true"></span> Guardando…
                 } @else {
-                  Crear cuenta
+                  {{ editing() ? 'Guardar cambios' : 'Crear cuenta' }}
                 }
               </button>
               <button class="btn btn--ghost" type="button" (click)="closeForm()" [disabled]="saving()">
@@ -307,6 +335,14 @@ export class UsersPage {
   protected readonly pager = new PageState();
   private readonly listUsers = inject(ListUsers);
   private readonly createUser = inject(CreateUser);
+  private readonly updateUser = inject(UpdateUser);
+  private readonly setUserActive = inject(SetUserActive);
+  protected readonly editing = signal<UserSummary | null>(null);
+  protected readonly statusTarget = signal<UserSummary | null>(null);
+  protected readonly changingStatus = signal<string | null>(null);
+  protected readonly actionError = signal<string | null>(null);
+  protected readonly editBullets = ['Actualiza los nombres, correo y rol de la cuenta.',
+    'El historial y la contraseña se conservan.'];
 
   protected readonly roleLabels = ROLE_LABELS;
   protected readonly assignable = ASSIGNABLE_ROLES;
@@ -401,6 +437,9 @@ export class UsersPage {
     const val = this.email().trim();
     // Format feedback appears as soon as the person types, not only after submitting.
     if (val.length === 0) return this.submitted() ? 'Escribe un correo válido.' : null;
+    if (this.users().some((u) => u.id !== this.editing()?.id && u.email.toLowerCase() === val.toLowerCase())) {
+      return 'Ya existe una cuenta con ese correo.';
+    }
     if (!isValidEmail(val)) return 'Escribe un correo válido (ej. usuario@dominio.com, sin espacios ni emojis).';
     return null;
   }
@@ -412,7 +451,7 @@ export class UsersPage {
   }
 
   protected professionalRegistrationError(): string | null {
-    if (!this.submitted() || this.selectedRole() !== 'MEDICO') return null;
+    if (!this.submitted() || !this.needsRegistration()) return null;
     if (this.professionalRegistration().trim().length === 0) return 'Escribe el registro profesional del médico.';
     return null;
   }
@@ -426,7 +465,50 @@ export class UsersPage {
     this.selectedRole.set(role);
   }
 
+  protected needsRegistration(): boolean {
+    return this.selectedRole() === 'MEDICO' && !this.editing()?.roles.includes('MEDICO');
+  }
+
+  protected editUser(user: UserSummary): void {
+    this.openForm();
+    this.editing.set(user);
+    this.firstName.set(user.firstName);
+    this.lastName.set(user.lastName);
+    this.email.set(user.email);
+    this.selectedRole.set(user.roles[0] ?? '');
+  }
+
+  protected statusActions(user: UserSummary): readonly DialogAction[] {
+    return [{ label: 'Cancelar', value: 'cancel', tone: 'ghost' },
+      { label: user.active ? 'Desactivar' : 'Activar', value: 'confirm', tone: user.active ? 'danger' : 'primary' }];
+  }
+
+  protected async changeStatus(choice: string, user: UserSummary): Promise<void> {
+    this.statusTarget.set(null);
+    if (choice !== 'confirm' || this.changingStatus()) return;
+    this.changingStatus.set(user.id);
+    this.actionError.set(null);
+    this.notice.set(null);
+    try {
+      const updated = await this.setUserActive.execute(user.id, !user.active);
+      this.users.update((users) => users.map((u) => u.id === updated.id ? updated : u));
+      this.notice.set(`Cuenta ${updated.active ? 'activada' : 'desactivada'}: ${updated.email}.`);
+    } catch (error) {
+      const e = error as { code?: string };
+      this.actionError.set(e.code === 'SELF_ADMIN' ? 'No puedes desactivar tu propia cuenta.' :
+        describeError(error, { forbidden: 'Solo un administrador puede cambiar el estado.' }).message);
+    } finally {
+      this.changingStatus.set(null);
+    }
+  }
+
   protected openForm(): void {
+    this.editing.set(null);
+    this.firstName.set('');
+    this.lastName.set('');
+    this.email.set('');
+    this.submitted.set(false);
+    this.actionError.set(null);
     this.error.set(null);
     this.notice.set(null);
     this.selectedRole.set('');
@@ -435,18 +517,23 @@ export class UsersPage {
   }
 
   protected closeForm(): void {
-    this.creating.set(false);
+    if (!this.saving()) this.creating.set(false);
   }
 
   protected async create(): Promise<void> {
     this.submitted.set(true);
     this.notice.set(null);
     this.error.set(null);
-    if (this.problems().length > 0) return;
+    if (this.saving() || this.problems().length > 0 || this.emailError()) return;
     this.saving.set(true);
     try {
-      await this.createUser.execute(this.draft());
-      this.notice.set(`Cuenta creada para ${this.email().trim().toLowerCase()}.`);
+      const editing = this.editing();
+      if (editing) {
+        await this.updateUser.execute(editing.id, this.draft(), this.needsRegistration());
+      } else {
+        await this.createUser.execute(this.draft());
+      }
+      this.notice.set(`Cuenta ${editing ? 'actualizada' : 'creada'} para ${this.email().toLowerCase()}.`);
       this.email.set('');
       this.firstName.set('');
       this.lastName.set('');
@@ -456,19 +543,20 @@ export class UsersPage {
       this.creating.set(false);
       await this.load();
     } catch (error) {
-      this.error.set(
-        describeError(error, {
-          conflict: 'Ya existe una cuenta con ese correo.',
-          forbidden: 'Solo un administrador puede crear cuentas.',
-        }),
-      );
+      const code = (error as { code?: string }).code;
+      const conflict = code === 'SELF_ADMIN' ? 'No puedes quitarte el rol de administrador.' :
+        code === 'USER_DUPLICATE' ? 'El correo o registro profesional ya está registrado.' :
+        'Ya existe una cuenta con ese correo.';
+      this.error.set(describeError(error, {
+        conflict, forbidden: 'Solo un administrador puede administrar cuentas.',
+      }));
     } finally {
       this.saving.set(false);
     }
   }
 
   private problems(): string[] {
-    return userProblems(this.draft());
+    return userProblems(this.draft(), this.needsRegistration());
   }
 
   private draft() {

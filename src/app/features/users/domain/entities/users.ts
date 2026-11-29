@@ -21,3 +21,5 @@ export interface NewUser {
 
 /** Roles an administrator can give. */
 export const ASSIGNABLE_ROLES = ['MEDICO', 'LABORATORISTA', 'ADMINISTRADOR', 'PACIENTE'] as const;
+
+export type UserUpdate = NewUser;

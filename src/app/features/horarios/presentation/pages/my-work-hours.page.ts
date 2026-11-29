@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormsModule } from '@angular/forms';
 import Swal from 'sweetalert2';
 
+import { AppError } from '../../../../core/domain/app-error';
 import { describeError } from '../../../../shared/presentation/error-message';
 import { BannerComponent } from '../../../../shared/presentation/atoms/banner';
 import { Crumb } from '../../../../shared/presentation/molecules/breadcrumbs';
@@ -10,13 +11,17 @@ import { DAY_NAMES, DoctorHours, WorkBlock } from '../../domain/entities/work-ho
 import {
   CLINIC_CLOSES,
   CLINIC_OPENS,
-  MAX_BLOCKS_PER_DAY,
   blockIssues,
   scheduleProblem,
+  scheduleRefusalMessage,
   timeOptions,
   toMinutes,
 } from '../../domain/policies/work-hours-policy';
-import { GetMyWorkHours, SaveMyWorkHours } from '../../domain/usecases/work-hours-usecases';
+import {
+  GetMyWorkHours,
+  SaveCurrentWeekHours,
+  SaveMyWorkHours,
+} from '../../domain/usecases/work-hours-usecases';
 
 /** Long date for the first week the change applies to, in Spanish. */
 function longDate(isoDate: string): string {
@@ -64,6 +69,10 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
       .hours-layout {
         grid-template-columns: 1fr;
       }
+      /* On small screens the week in progress comes first, the schedule to confirm below. */
+      .hours-layout > aside {
+        order: -1;
+      }
     }
     .intro {
       margin: 0;
@@ -78,8 +87,8 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
       border-top: 1px solid var(--blue-soft);
       display: grid;
       gap: 12px 20px;
-      grid-template-columns: 170px minmax(0, 1fr);
-      padding: 16px 0;
+      grid-template-columns: 150px minmax(0, 1fr);
+      padding: 18px 0;
     }
     .day-row:first-child {
       border-top: 0;
@@ -87,7 +96,7 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
     }
     .day-name {
       font-weight: 800;
-      padding-top: 10px;
+      padding-top: 2px;
     }
     .day-name small {
       display: block;
@@ -97,28 +106,39 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
     }
     .day-blocks {
       display: grid;
-      gap: 10px;
+      gap: 14px;
       justify-items: start;
     }
     .block-row {
-      align-items: end;
+      align-items: flex-end;
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 12px;
     }
     .block-row .field {
       min-width: 130px;
     }
     .block-row .btn {
-      margin-bottom: 1px;
+      height: 40px;
+    }
+    .day-actions {
+      align-items: center;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .empty-day {
+      color: var(--muted);
+      font-size: 14px;
+      margin: 0;
     }
     .block-wrap {
       display: grid;
       gap: 4px;
     }
     .block-separator {
+      align-self: center;
       color: var(--muted);
-      padding-bottom: 12px;
     }
     .summary {
       display: grid;
@@ -172,12 +192,18 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
         <div class="hours-layout">
           <section class="card stack">
             <div class="stack" style="gap: 6px">
-              <h2>Horario que vas a tener</h2>
+              <h2>{{ heading() }}</h2>
+              @if (scope() === 'current') {
+                <p class="muted small intro">
+                  Solo cambian las horas que empiezan después de las <strong>{{ cutoffLabel() }}</strong>. Las anteriores se mantienen.
+                </p>
+              } @else {
+                <p class="muted small intro">
+                  Aplica desde el <strong>{{ effectiveLabel() }}</strong>. La semana en curso y las ya planificadas no cambian.
+                </p>
+              }
               <p class="muted small intro">
-                Aplica desde el <strong>{{ effectiveLabel() }}</strong>. La semana en curso y las ya planificadas no cambian.
-              </p>
-              <p class="muted small intro">
-                Toma de muestras de 08:00 a 10:00 · consultas de 12:00 a 17:00 · bloques de 15 minutos.
+                Toma de muestras de 08:00 a 12:00 · consultas de 12:00 a 22:00 · bloques de 15 minutos.
               </p>
             </div>
 
@@ -190,6 +216,7 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
                   </div>
 
                   <div class="day-blocks">
+                    @if (editing()) {
                     @for (item of blocksOf(day.index); track item.index) {
                       <div class="block-wrap">
                       <div class="block-row">
@@ -229,15 +256,13 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
                       }
                       </div>
                     } @empty {
-                      <span class="muted small">No atiendes este día.</span>
+                      <span class="empty-day">No atiendes este día.</span>
                     }
 
-                    <div class="row">
-                      @if (countOf(day.index) < maxBlocks) {
-                        <button type="button" class="btn btn--small" (click)="add(day.index)">
-                          + Agregar bloque
-                        </button>
-                      }
+                    <div class="day-actions">
+                      <button type="button" class="btn btn--small" (click)="add(day.index)">
+                        + Agregar bloque
+                      </button>
                       @if (countOf(day.index) > 0) {
                         <button type="button" class="btn btn--small btn--ghost" (click)="copyTo(day.index, weekdays)">
                           Copiar a lunes a viernes
@@ -247,6 +272,16 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
                         </button>
                       }
                     </div>
+                    } @else {
+                      @for (item of blocksOf(day.index); track item.index) {
+                        <span>{{ item.block.start }} a {{ item.block.end }}</span>
+                      } @empty {
+                        <span class="empty-day">No atiendes este día.</span>
+                      }
+                      <div class="day-actions">
+                        <button type="button" class="btn btn--small" (click)="modify()">Modificar bloque</button>
+                      </div>
+                    }
                   </div>
                 </li>
               }
@@ -255,9 +290,7 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
             @if (problem()) {
               <p class="field-error" role="status">Corrige los bloques marcados para poder guardar.</p>
             }
-            @if (saveError(); as message) {
-              <app-banner tone="danger">{{ message }}</app-banner>
-            }
+            @if (editing()) {
             <div class="row">
               <button type="button" class="btn btn--primary" (click)="save()" [disabled]="saving() || !canSave()">
                 {{ saving() ? 'Guardando…' : 'Guardar horario' }}
@@ -271,11 +304,14 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
             } @else if (!hasChanges()) {
               <p class="muted small">No hay cambios que guardar.</p>
             }
+            }
           </section>
 
           <aside class="card stack">
             <h2>Esta semana</h2>
-            <p class="muted small">Tu horario vigente. Lo ves para tu referencia; no se puede cambiar.</p>
+            <p class="muted small">
+              Tu horario vigente. Puedes cambiar las horas que empiezan a partir de dos horas desde ahora.
+            </p>
             @if (current().length === 0) {
               <p class="muted small">No tienes horario para esta semana.</p>
             } @else {
@@ -294,6 +330,11 @@ function durationLabel(blocks: readonly WorkBlock[]): string {
                 }
               </ul>
             }
+            @if (scope() !== 'current') {
+              <div class="day-actions">
+                <button type="button" class="btn btn--small" (click)="modifyCurrent()">Modificar esta semana</button>
+              </div>
+            }
           </aside>
         </div>
       }
@@ -308,25 +349,56 @@ export class MyWorkHoursPage {
   protected readonly days = DAY_NAMES.map((name, index) => ({ name, index }));
   protected readonly times = timeOptions();
   protected readonly endTimes = this.times.slice(1);
-  protected readonly maxBlocks = MAX_BLOCKS_PER_DAY;
 
   private readonly getMyHours = inject(GetMyWorkHours);
   private readonly saveMyHours = inject(SaveMyWorkHours);
+  private readonly saveCurrentWeek = inject(SaveCurrentWeekHours);
 
   protected readonly loading = signal(true);
   protected readonly loadError = signal<string | null>(null);
   protected readonly saving = signal(false);
-  protected readonly saveError = signal<string | null>(null);
   protected readonly effectiveFrom = signal('');
   protected readonly current = signal<readonly WorkBlock[]>([]);
   /** The schedule being edited (from next week on). */
   protected readonly blocks = signal<WorkBlock[]>([]);
-  /** The schedule as the server has it, to discard edits back to. */
-  /** The schedule the server has; the form returns to it when the doctor discards changes. */
-  private readonly savedBlocks = signal<readonly WorkBlock[]>([]);
+  /** Next week's hours as the server has them; the form returns to them when the doctor discards. */
+  private readonly nextSaved = signal<readonly WorkBlock[]>([]);
+  /** Which hours the editor works on: next week's (default) or the week in progress. */
+  protected readonly scope = signal<'next' | 'current'>('next');
+  private readonly cutoff = signal('');
+  protected readonly cutoffLabel = computed(() =>
+    this.cutoff()
+      ? new Date(this.cutoff()).toLocaleTimeString('es-EC', {
+          hour: '2-digit',
+          minute: '2-digit',
+          timeZone: 'America/Guayaquil',
+        })
+      : '',
+  );
+  /** What the editor is compared against: the hours of the scope being edited. */
+  protected readonly baseline = computed(() =>
+    this.scope() === 'current' ? this.current() : this.nextSaved(),
+  );
+  /** Next week's hours are confirmed once the administrator generates its slots. */
+  protected readonly nextConfirmed = signal(false);
+  /** Confirmed hours are read-only until the doctor chooses to modify them. */
+  protected readonly modifying = signal(false);
+  protected readonly hasSavedNext = computed(() => this.nextSaved().length > 0);
+  protected readonly editing = computed(
+    () => this.scope() === 'current' || !this.nextConfirmed() || this.modifying(),
+  );
+  protected readonly heading = computed(() =>
+    this.scope() === 'current'
+      ? 'Esta semana'
+      : !this.hasSavedNext()
+      ? 'Horario que vas a tener'
+      : this.nextConfirmed()
+        ? 'Horario confirmado'
+        : 'Horario por confirmar',
+  );
   protected readonly problem = computed(() => scheduleProblem(this.blocks()));
   protected readonly hasChanges = computed(
-    () => blockKey(this.blocks()) !== blockKey(this.savedBlocks()),
+    () => blockKey(this.blocks()) !== blockKey(this.baseline()),
   );
   /** Nothing to save until there is at least one block, something changed, and every block is valid. */
   protected readonly canSave = computed(
@@ -403,6 +475,16 @@ export class MyWorkHoursPage {
     );
   }
 
+  protected modify(): void {
+    this.modifying.set(true);
+  }
+
+  /** Opens the editor on the week in progress, starting from the hours it has now. */
+  protected modifyCurrent(): void {
+    this.scope.set('current');
+    this.blocks.set([...this.current()]);
+  }
+
   protected async discard(): Promise<void> {
     const choice = await Swal.fire({
       icon: 'warning',
@@ -414,17 +496,20 @@ export class MyWorkHoursPage {
       ...ALERT_COLORS,
     });
     if (!choice.isConfirmed) return;
-    this.saveError.set(null);
-    this.blocks.set([...this.savedBlocks()]);
+    this.scope.set('next');
+    this.blocks.set([...this.nextSaved()]);
+    this.modifying.set(false);
   }
 
   protected async save(): Promise<void> {
-    this.saveError.set(null);
     if (!this.canSave()) return;
+    const current = this.scope() === 'current';
     const choice = await Swal.fire({
       icon: 'question',
-      title: '¿Guardar tu horario?',
-      text: `Aplica desde el ${this.effectiveLabel()}. La semana en curso y las ya planificadas no cambian.`,
+      title: current ? '¿Cambiar el horario de esta semana?' : '¿Guardar tu horario?',
+      text: current
+        ? `Solo cambian las horas que empiezan después de las ${this.cutoffLabel()}.`
+        : `Aplica desde el ${this.effectiveLabel()}. La semana en curso y las ya planificadas no cambian.`,
       showCancelButton: true,
       confirmButtonText: 'Sí, guardar',
       cancelButtonText: 'Revisar',
@@ -433,16 +518,26 @@ export class MyWorkHoursPage {
     if (!choice.isConfirmed) return;
     this.saving.set(true);
     try {
-      this.applyHours(await this.saveMyHours.execute(this.blocks()));
+      const hours = current
+        ? await this.saveCurrentWeek.execute(this.blocks())
+        : await this.saveMyHours.execute(this.blocks());
+      this.applyHours(hours);
       await Swal.fire({
         icon: 'success',
         title: 'Horario guardado',
-        text: `Aplica desde el ${this.effectiveLabel()}.`,
+        text: current ? 'El horario de esta semana quedó actualizado.' : `Aplica desde el ${this.effectiveLabel()}.`,
         confirmButtonText: 'Listo',
         ...ALERT_COLORS,
       });
     } catch (error) {
-      this.saveError.set(describeError(error).message);
+      const code = error instanceof AppError ? error.code : undefined;
+      await Swal.fire({
+        icon: 'error',
+        title: 'No pudimos guardar tu horario',
+        text: scheduleRefusalMessage(code) ?? describeError(error).message,
+        confirmButtonText: 'Entendido',
+        ...ALERT_COLORS,
+      });
     } finally {
       this.saving.set(false);
     }
@@ -451,7 +546,11 @@ export class MyWorkHoursPage {
   private applyHours(hours: DoctorHours): void {
     this.effectiveFrom.set(hours.effectiveFrom);
     this.current.set(hours.current);
-    this.savedBlocks.set([...hours.next]);
+    this.cutoff.set(hours.currentWeekCutoff);
+    this.nextSaved.set([...hours.next]);
     this.blocks.set([...hours.next]);
+    this.scope.set('next');
+    this.nextConfirmed.set(hours.nextConfirmed);
+    this.modifying.set(false);
   }
 }

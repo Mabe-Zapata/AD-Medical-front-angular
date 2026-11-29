@@ -9,7 +9,9 @@ import {
   DoctorHours,
   DoctorOption,
   GenerationResult,
+  LaboratoryStaff,
   ProposedSlot,
+  WeekProposal,
   WorkBlock,
 } from '../domain/entities/work-hours';
 import { WorkHoursRepository } from '../domain/ports/work-hours.repository';
@@ -24,6 +26,8 @@ interface HoursDto {
   vigente_desde: string;
   actual: BlockDto[];
   proximo: BlockDto[];
+  proximo_confirmado: boolean;
+  corte_semana_actual: string;
 }
 
 interface ProposalDto {
@@ -48,6 +52,8 @@ const toHours = (dto: HoursDto): DoctorHours => ({
   effectiveFrom: dto.vigente_desde,
   current: dto.actual.map(toBlock),
   next: dto.proximo.map(toBlock),
+  nextConfirmed: dto.proximo_confirmado,
+  currentWeekCutoff: dto.corte_semana_actual,
 });
 
 /** Talks to /api/v1 for the doctor's own hours and the administrator's planning. */
@@ -72,6 +78,69 @@ export class HttpWorkHoursRepository extends WorkHoursRepository {
     );
   }
 
+  async saveCurrentWeekHours(blocks: readonly WorkBlock[]): Promise<DoctorHours> {
+    return this.call(async () =>
+      toHours(
+        await firstValueFrom(
+          this.http.put<HoursDto>(`${this.base}/me/horario-trabajo/semana-actual`, {
+            bloques: blocks.map(toBlockDto),
+          }),
+        ),
+      ),
+    );
+  }
+
+  async listLaboratorists(): Promise<LaboratoryStaff[]> {
+    return this.call(async () => {
+      const dto = await this.get<{ items: { id: string; nombre: string }[] }>('/admin/laboratoristas');
+      return dto.items.map((item) => ({ id: item.id, name: item.nombre }));
+    });
+  }
+
+  async proposeLaboratoryWeek(laboratoristId: string, weekStart: string): Promise<WeekProposal> {
+    return this.call(async () => {
+      const params = new HttpParams()
+        .set('laboratorista_id', laboratoristId)
+        .set('semana', weekStart);
+      const dto = await firstValueFrom(
+        this.http.get<{ items: ProposalDto[] }>(`${this.base}/admin/horarios/propuesta-laboratorio`, {
+          params,
+        }),
+      );
+      return {
+        confirmed: false,
+        slots: dto.items.map((item) => ({
+          startUtc: item.inicio_utc,
+          endUtc: item.fin_utc,
+          window: item.franja,
+        })),
+      };
+    });
+  }
+
+  async generateLaboratoryWeek(
+    laboratoristId: string,
+    consultorioId: string,
+    weekStart: string,
+    startsUtc?: readonly string[],
+  ): Promise<GenerationResult> {
+    return this.call(async () => {
+      const body = {
+        laboratorista_id: laboratoristId,
+        consultorio_id: consultorioId,
+        semana: weekStart,
+        ...(startsUtc ? { horarios: [...startsUtc] } : {}),
+      };
+      const dto = await firstValueFrom(
+        this.http.post<{ creados: number; existentes: number }>(
+          `${this.base}/admin/horarios/generar-laboratorio`,
+          body,
+        ),
+      );
+      return { created: dto.creados, existing: dto.existentes };
+    });
+  }
+
   async listDoctors(): Promise<DoctorOption[]> {
     return this.call(async () => {
       const dto = await this.get<{ items: { id: string; nombre: string }[] }>('/doctors');
@@ -94,17 +163,23 @@ export class HttpWorkHoursRepository extends WorkHoursRepository {
     });
   }
 
-  async proposeWeek(doctorId: string, weekStart: string): Promise<ProposedSlot[]> {
+  async proposeWeek(doctorId: string, weekStart: string): Promise<WeekProposal> {
     return this.call(async () => {
       const params = new HttpParams().set('medico_id', doctorId).set('semana', weekStart);
       const dto = await firstValueFrom(
-        this.http.get<{ items: ProposalDto[] }>(`${this.base}/admin/horarios/propuesta`, { params }),
+        this.http.get<{ items: ProposalDto[]; semana_confirmada: boolean }>(
+          `${this.base}/admin/horarios/propuesta`,
+          { params },
+        ),
       );
-      return dto.items.map((item) => ({
-        startUtc: item.inicio_utc,
-        endUtc: item.fin_utc,
-        window: item.franja,
-      }));
+      return {
+        confirmed: dto.semana_confirmada,
+        slots: dto.items.map((item) => ({
+          startUtc: item.inicio_utc,
+          endUtc: item.fin_utc,
+          window: item.franja,
+        })),
+      };
     });
   }
 
@@ -112,12 +187,19 @@ export class HttpWorkHoursRepository extends WorkHoursRepository {
     doctorId: string,
     consultorioId: string,
     weekStart: string,
+    startsUtc?: readonly string[],
   ): Promise<GenerationResult> {
     return this.call(async () => {
+      const body = {
+        medico_id: doctorId,
+        consultorio_id: consultorioId,
+        semana: weekStart,
+        ...(startsUtc ? { horarios: [...startsUtc] } : {}),
+      };
       const dto = await firstValueFrom(
         this.http.post<{ creados: number; existentes: number }>(
           `${this.base}/admin/horarios/generar`,
-          { medico_id: doctorId, consultorio_id: consultorioId, semana: weekStart },
+          body,
         ),
       );
       return { created: dto.creados, existing: dto.existentes };

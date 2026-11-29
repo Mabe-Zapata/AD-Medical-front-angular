@@ -3,6 +3,7 @@ import {
   NewAnalyte,
   NewReference,
   NewRule,
+  ReferenceDetail,
   ReferenceDraft,
   ReferenceRange,
   RuleDraft,
@@ -16,6 +17,8 @@ export abstract class KnowledgeRepository {
   abstract listReferences(analyteId: string, onDate: string | null): Promise<ReferenceRange[]>;
   abstract createReference(analyteId: string, reference: NewReference): Promise<string>;
   abstract validateReference(referenceId: string): Promise<void>;
+  /** One range with its analyte and source, for the review before validating it. */
+  abstract getReference(referenceId: string): Promise<ReferenceDetail>;
   abstract createRule(rule: NewRule): Promise<string>;
   abstract validateRule(ruleId: string): Promise<void>;
   /** Draft rules (needs the validate or administer permission). */

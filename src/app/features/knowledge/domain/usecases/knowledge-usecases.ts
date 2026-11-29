@@ -7,6 +7,7 @@ import {
   NewAnalyte,
   NewReference,
   NewRule,
+  ReferenceDetail,
   ReferenceRange,
 } from '../entities/knowledge';
 import {
@@ -51,6 +52,16 @@ export class CreateReferenceDraft {
     const problems = referenceProblems(reference);
     if (problems.length > 0) throw new AppError('validation', problems.join(', '));
     return this.repository.createReference(analyteId, reference);
+  }
+}
+
+/** One range with its analyte and source, for the review step before a doctor validates it. */
+export class GetReference {
+  constructor(private readonly repository: KnowledgeRepository) {}
+
+  execute(referenceId: string): Promise<ReferenceDetail> {
+    if (!isUuid(referenceId)) throw new AppError('validation', 'reference id must be a UUID');
+    return this.repository.getReference(referenceId.trim());
   }
 }
 

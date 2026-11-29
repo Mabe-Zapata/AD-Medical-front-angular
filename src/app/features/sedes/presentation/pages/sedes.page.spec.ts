@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppError } from '../../../../core/domain/app-error';
 import { Sede } from '../../domain/entities/sedes';
+import { AddressSearch } from '../../domain/ports/address-search';
 import {
   AddOffice,
   CreateSedeWithOffices,
@@ -19,13 +20,13 @@ const NORTE: Sede = {
   name: 'Sede Norte',
   address: 'Av. del Parque 480',
   active: true,
-  offices: [
+  latitude: null, longitude: null, offices: [
     { id: 'o1', name: 'Consultorio 1', active: true },
     { id: 'o2', name: 'Consultorio 2', active: false },
   ],
 };
 
-const SUR: Sede = { id: 'sede-sur', name: 'Sede Sur', address: null, active: false, offices: [] };
+const SUR: Sede = { id: 'sede-sur', name: 'Sede Sur', address: null, active: false, latitude: null, longitude: null, offices: [] };
 
 interface Fakes {
   list: ReturnType<typeof vi.fn>;
@@ -41,6 +42,7 @@ function provideFakes(fakes: Fakes): void {
     providers: [
       provideZonelessChangeDetection(),
       provideRouter([]),
+      { provide: AddressSearch, useValue: { search: async () => [] } },
       { provide: ListSedes, useValue: { execute: fakes.list } },
       { provide: CreateSedeWithOffices, useValue: { execute: fakes.create } },
       { provide: UpdateSede, useValue: { execute: fakes.update } },
@@ -152,7 +154,7 @@ describe('SedesPage', () => {
       // Leading spaces are dropped while typing; the trailing one is kept until save (the use case trims).
       name: 'Sede Centro ',
       address: '',
-      offices: ['Consultorio 1'],
+      latitude: null, longitude: null, offices: ['Consultorio 1'],
     });
   });
 

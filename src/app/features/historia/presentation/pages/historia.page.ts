@@ -4,9 +4,12 @@ import { AppError } from '../../../../core/domain/app-error';
 import { BannerComponent, Tone } from '../../../../shared/presentation/atoms/banner';
 import { ChipComponent } from '../../../../shared/presentation/atoms/chip';
 import { describeError, ErrorView } from '../../../../shared/presentation/error-message';
+import { OptionCombobox } from '../../../../shared/presentation/molecules/option-combobox';
 import { PaginatorComponent } from '../../../../shared/presentation/molecules/paginator';
+import { SessionState } from '../../../auth/presentation/session.state';
 import { ModalComponent } from '../../../../shared/presentation/organisms/modal';
 import { PageHeaderComponent } from '../../../../shared/presentation/organisms/page-header';
+import { formatBranchDate } from '../../../../core/time/branch-time';
 import { PageState } from '../../../../shared/presentation/pagination';
 import {
   CatalogItem,
@@ -16,6 +19,9 @@ import {
   EntryKind,
   EventPage,
   HistoryEntry,
+  HistoryEvent,
+  PastConsultation,
+  PatientAppointment,
   PatientOption,
   VitalMeasures,
   VitalSigns,
@@ -26,6 +32,8 @@ import {
   CorrectVitals,
   CreateEntry,
   ListHistoryPatients,
+  ListPastConsultations,
+  ListPatientAppointments,
   ReadEvents,
   ReadHistory,
   RecordVitals,
@@ -38,7 +46,15 @@ import { EntryFormComponent } from '../widgets/entry-form';
 import { StateFormComponent } from '../widgets/state-form';
 import { VitalsFormComponent } from '../widgets/vitals-form';
 
-type Tab = 'allergy' | 'antecedent' | 'medication' | 'problem' | 'vaccine' | 'vitals' | 'events';
+type Tab =
+  | 'allergy'
+  | 'antecedent'
+  | 'medication'
+  | 'problem'
+  | 'vaccine'
+  | 'vitals'
+  | 'consultations'
+  | 'events';
 type Modal =
   | { readonly kind: 'create'; readonly entryKind: EntryKind }
   | { readonly kind: 'state'; readonly entryKind: EntryKind; readonly entry: HistoryEntry }
@@ -52,6 +68,7 @@ const TABS: readonly { readonly id: Tab; readonly label: string }[] = [
   { id: 'problem', label: 'Problemas' },
   { id: 'vaccine', label: 'Vacunas' },
   { id: 'vitals', label: 'Signos vitales' },
+  { id: 'consultations', label: 'Consultas' },
   { id: 'events', label: 'Bitácora' },
 ];
 
@@ -64,6 +81,7 @@ const TABS: readonly { readonly id: Tab; readonly label: string }[] = [
     EntryCardComponent,
     EntryFormComponent,
     ModalComponent,
+    OptionCombobox,
     PaginatorComponent,
     PageHeaderComponent,
     StateFormComponent,
@@ -170,11 +188,12 @@ const TABS: readonly { readonly id: Tab; readonly label: string }[] = [
     .muted {
       color: var(--muted, #475569);
     }
+    /* The section action sits in front of its title, on its own line, not beside the text. */
     .notice-row {
       display: flex;
-      flex-wrap: wrap;
+      flex-direction: column;
       gap: 8px;
-      align-items: center;
+      align-items: flex-start;
     }
     .events {
       display: grid;
@@ -212,20 +231,21 @@ const TABS: readonly { readonly id: Tab; readonly label: string }[] = [
         <div class="toolbar">
           <label class="field">
             <strong>Paciente</strong>
-            <select class="input" name="patient" [value]="patientId()" (change)="choosePatient(value($event))">
-              <option value="">Elige un paciente</option>
-              @for (patient of patients(); track patient.id) {
-                <option [value]="patient.id">{{ patient.name }}</option>
-              }
-            </select>
+            <app-option-combobox
+              id="history-patient"
+              placeholder="Escribe el nombre del paciente"
+              [options]="patientOptions()"
+              [value]="patientId()"
+              (valueChange)="choosePatient($event)"
+            />
           </label>
           <label class="field">
             <strong>Desde</strong>
-            <input class="input" name="from" type="date" [min]="minDay" [max]="maxDay" [value]="range().from ?? ''" (change)="setRange('from', value($event))" />
+            <input class="input" name="from" type="date" [min]="minDay" [max]="range().to || maxDay" [value]="range().from ?? ''" (change)="setRange('from', value($event))" />
           </label>
           <label class="field">
             <strong>Hasta</strong>
-            <input class="input" name="to" type="date" [min]="minDay" [max]="maxDay" [value]="range().to ?? ''" (change)="setRange('to', value($event))" />
+            <input class="input" name="to" type="date" [min]="range().from || minDay" [max]="maxDay" [value]="range().to ?? ''" (change)="setRange('to', value($event))" />
           </label>
           <div class="periods">
             <span class="periods-label" id="periods-label">Periodo</span>
@@ -285,6 +305,32 @@ const TABS: readonly { readonly id: Tab; readonly label: string }[] = [
                 <app-paginator [total]="view.vitals.length" [state]="pager" />
               }
             }
+            @case ('consultations') {
+              @if (consultations(); as items) {
+                @if (items.length === 0) {
+                  <p class="empty">Aún no hay consultas cerradas para este paciente.</p>
+                } @else {
+                  <div class="list">
+                    @for (item of pager.slice(items); track item.id) {
+                      <article class="card stack">
+                        <h3>{{ consultationDate(item.startedAt) }}</h3>
+                        <p class="muted">
+                          Médico: {{ item.doctorName }}
+                          @if (item.doctorRegistration) { · Registro {{ item.doctorRegistration }} }
+                        </p>
+                        <p><strong>Diagnóstico:</strong> {{ item.diagnosis ?? '—' }}</p>
+                        @if (item.treatment) {
+                          <p><strong>Plan de tratamiento:</strong> {{ item.treatment }}</p>
+                        }
+                      </article>
+                    }
+                  </div>
+                  <app-paginator [total]="items.length" [state]="pager" />
+                }
+              } @else {
+                <p class="empty">Cargando consultas…</p>
+              }
+            }
             @case ('events') {
               @if (events(); as page) {
                 @if (page.items.length === 0) {
@@ -297,7 +343,7 @@ const TABS: readonly { readonly id: Tab; readonly label: string }[] = [
                         · {{ entityLabel(event.entity) }}
                         · {{ event.at.slice(0, 16).replace('T', ' ') }}
                         @if (event.reason) { <div class="muted">Motivo: {{ event.reason }}</div> }
-                        @if (page.includesActor && event.actorId) { <div class="muted">Registrado por un profesional</div> }
+                        <div class="muted">{{ actorLabel(event) }}</div>
                       </li>
                     }
                   </ul>
@@ -368,6 +414,7 @@ const TABS: readonly { readonly id: Tab; readonly label: string }[] = [
                 mode="record"
                 [busy]="busy()"
                 [serverError]="formError()"
+                [appointments]="vitalsAppointments()"
                 (submitRecord)="recordVitals($event.appointmentId, $event.measures)"
                 (cancel)="closeModal()"
               />
@@ -404,12 +451,20 @@ export class HistoriaPageComponent {
   private readonly recordVitals_ = inject(RecordVitals);
   private readonly correctVitals_ = inject(CorrectVitals);
   private readonly searchCatalog = inject(SearchCatalog);
+  private readonly listPatientAppointments = inject(ListPatientAppointments);
+  private readonly listConsultations = inject(ListPastConsultations);
+  private readonly session = inject(SessionState);
+  protected readonly vitalsAppointments = signal<readonly PatientAppointment[]>([]);
 
   protected readonly patients = signal<readonly PatientOption[]>([]);
+  protected readonly patientOptions = computed(() =>
+    this.patients().map((patient) => ({ value: patient.id, label: patient.name })),
+  );
   protected readonly patientId = signal('');
   protected readonly range = signal<DateRange>({ from: null, to: null });
   protected readonly history = signal<ClinicalHistory | null>(null);
   protected readonly events = signal<EventPage | null>(null);
+  protected readonly consultations = signal<readonly PastConsultation[] | null>(null);
   protected readonly loading = signal(false);
   protected readonly loadFailed = signal(false);
   protected readonly activeTab = signal<Tab>('allergy');
@@ -539,6 +594,7 @@ export class HistoriaPageComponent {
     this.patientId.set(id);
     this.history.set(null);
     this.events.set(null);
+    this.consultations.set(null);
     this.notice.set(null);
     if (id) void this.load();
   }
@@ -563,6 +619,7 @@ export class HistoriaPageComponent {
     this.activeTab.set(tab);
     this.pager.page.set(0);
     if (tab === 'events') void this.loadEvents();
+    if (tab === 'consultations') void this.loadConsultations();
   }
 
   protected reload(): void {
@@ -579,9 +636,15 @@ export class HistoriaPageComponent {
     this.modal.set({ kind: 'state', entryKind: kind, entry });
   }
 
-  protected openVitals(): void {
+  protected async openVitals(): Promise<void> {
     this.formError.set(null);
+    this.vitalsAppointments.set([]);
     this.modal.set({ kind: 'vitals' });
+    try {
+      this.vitalsAppointments.set(await this.listPatientAppointments.execute(this.patientId()));
+    } catch (error) {
+      this.formError.set(this.errorText(error));
+    }
   }
 
   protected openCorrection(vitals: VitalSigns): void {
@@ -707,6 +770,18 @@ export class HistoriaPageComponent {
     }
   }
 
+  private async loadConsultations(): Promise<void> {
+    try {
+      this.consultations.set(await this.listConsultations.execute(this.patientId()));
+    } catch (error) {
+      this.notice.set({ tone: 'danger', text: this.errorText(error) });
+    }
+  }
+
+  protected consultationDate(iso: string): string {
+    return formatBranchDate(iso);
+  }
+
   private async loadEvents(): Promise<void> {
     try {
       this.events.set(await this.readEvents.execute(this.patientId(), { ...this.range(), limit: 5 }));
@@ -728,6 +803,12 @@ export class HistoriaPageComponent {
       default:
         return 'allergy';
     }
+  }
+
+  /** Who recorded the event. The API gives only the actor's id, and only to the treating doctor. */
+  protected actorLabel(event: HistoryEvent): string {
+    if (event.actorId === null) return 'Registrado por: no disponible';
+    return event.actorId === this.session.user()?.id ? 'Registrado por ti' : 'Registrado por otro profesional';
   }
 
   private errorText(error: unknown): string {

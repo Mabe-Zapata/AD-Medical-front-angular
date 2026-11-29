@@ -4,7 +4,8 @@ import {
   DoctorHours,
   DoctorOption,
   GenerationResult,
-  ProposedSlot,
+  LaboratoryStaff,
+  WeekProposal,
   WorkBlock,
 } from '../entities/work-hours';
 import { scheduleProblem, weekProblem } from '../policies/work-hours-policy';
@@ -25,6 +26,52 @@ export class SaveMyWorkHours {
     const problem = scheduleProblem(blocks);
     if (problem) throw new AppError('validation', problem);
     return this.repository.saveMyHours(blocks);
+  }
+}
+
+export class SaveCurrentWeekHours {
+  constructor(private readonly repository: WorkHoursRepository) {}
+
+  execute(blocks: readonly WorkBlock[]): Promise<DoctorHours> {
+    const problem = scheduleProblem(blocks);
+    if (problem) throw new AppError('validation', problem);
+    return this.repository.saveCurrentWeekHours(blocks);
+  }
+}
+
+export class ListLaboratorists {
+  constructor(private readonly repository: WorkHoursRepository) {}
+
+  execute(): Promise<LaboratoryStaff[]> {
+    return this.repository.listLaboratorists();
+  }
+}
+
+export class ProposeLaboratoryWeek {
+  constructor(private readonly repository: WorkHoursRepository) {}
+
+  execute(laboratoristId: string, weekStart: string): Promise<WeekProposal> {
+    const problem = weekProblem(weekStart);
+    if (problem) throw new AppError('validation', problem);
+    return this.repository.proposeLaboratoryWeek(laboratoristId, weekStart);
+  }
+}
+
+export class GenerateLaboratoryWeek {
+  constructor(private readonly repository: WorkHoursRepository) {}
+
+  execute(
+    laboratoristId: string,
+    consultorioId: string,
+    weekStart: string,
+    startsUtc?: readonly string[],
+  ): Promise<GenerationResult> {
+    const problem = weekProblem(weekStart);
+    if (problem) throw new AppError('validation', problem);
+    if (startsUtc && startsUtc.length === 0) {
+      throw new AppError('validation', 'Selecciona al menos un horario para crear.');
+    }
+    return this.repository.generateLaboratoryWeek(laboratoristId, consultorioId, weekStart, startsUtc);
   }
 }
 
@@ -55,7 +102,7 @@ export class ListConsultorios {
 export class ProposeWeek {
   constructor(private readonly repository: WorkHoursRepository) {}
 
-  execute(doctorId: string, weekStart: string): Promise<ProposedSlot[]> {
+  execute(doctorId: string, weekStart: string): Promise<WeekProposal> {
     const problem = weekProblem(weekStart);
     if (problem) throw new AppError('validation', problem);
     return this.repository.proposeWeek(doctorId, weekStart);
@@ -65,9 +112,17 @@ export class ProposeWeek {
 export class GenerateWeek {
   constructor(private readonly repository: WorkHoursRepository) {}
 
-  execute(doctorId: string, consultorioId: string, weekStart: string): Promise<GenerationResult> {
+  execute(
+    doctorId: string,
+    consultorioId: string,
+    weekStart: string,
+    startsUtc?: readonly string[],
+  ): Promise<GenerationResult> {
     const problem = weekProblem(weekStart);
     if (problem) throw new AppError('validation', problem);
-    return this.repository.generateWeek(doctorId, consultorioId, weekStart);
+    if (startsUtc && startsUtc.length === 0) {
+      throw new AppError('validation', 'Selecciona al menos un horario para crear.');
+    }
+    return this.repository.generateWeek(doctorId, consultorioId, weekStart, startsUtc);
   }
 }

@@ -122,10 +122,39 @@ export function canOpenConsultation(
   appointment: Pick<AgendaAppointment, 'status' | 'endUtc'>,
   nowMillis = Date.now(),
 ): boolean {
-  if (appointment.status !== 'CONFIRMADA' && appointment.status !== 'COMPLETADA') {
+  // Closing a consultation moves the appointment to COMPLETADA and is final: the backend answers 409
+  // to a second attempt, so a completed appointment never offers the action again.
+  if (appointment.status !== 'CONFIRMADA') {
     return false;
   }
   return !isConsultationExpired(appointment.endUtc, nowMillis);
+}
+
+/**
+ * A confirmed appointment whose slot has started can be marked as a no-show by its doctor. Once
+ * marked it is final, so the consultation action stops being offered for it.
+ */
+/** Calendar day in branch time (UTC-5), as YYYY-MM-DD. */
+function branchDay(millis: number): string {
+  return new Date(millis).toLocaleDateString('en-CA', { timeZone: 'America/Guayaquil' });
+}
+
+/** Laboratory: attended or not for a confirmed sample collection of the day, once it started. */
+export function canMarkSampleOutcome(
+  appointment: Pick<AgendaAppointment, 'status' | 'startUtc'>,
+  nowMillis = Date.now(),
+): boolean {
+  if (appointment.status !== 'CONFIRMADA') return false;
+  const start = Date.parse(appointment.startUtc);
+  return nowMillis >= start && branchDay(start) === branchDay(nowMillis);
+}
+
+export function canMarkNoShow(
+  appointment: Pick<AgendaAppointment, 'status' | 'startUtc'>,
+  nowMillis = Date.now(),
+): boolean {
+  if (appointment.status !== 'CONFIRMADA') return false;
+  return nowMillis >= Date.parse(appointment.startUtc);
 }
 
 /** Command to open (register) the consultation for an appointment. */

@@ -26,3 +26,23 @@ export class CreateUser {
     });
   }
 }
+
+export class UpdateUser {
+  constructor(private readonly repository: UsersRepository) {}
+  execute(id: string, user: NewUser, requireRegistration = false): Promise<UserSummary> {
+    const problems = userProblems(user, requireRegistration);
+    if (problems.length) throw new AppError('validation', `Invalid fields: ${problems.join(', ')}`);
+    return this.repository.updateUser(id, {
+      ...user, email: user.email.toLowerCase(),
+      firstName: user.firstName.trim(), lastName: user.lastName.trim(),
+      roles: [...new Set(user.roles)],
+    });
+  }
+}
+
+export class SetUserActive {
+  constructor(private readonly repository: UsersRepository) {}
+  execute(id: string, active: boolean): Promise<UserSummary> {
+    return this.repository.setActive(id, active);
+  }
+}

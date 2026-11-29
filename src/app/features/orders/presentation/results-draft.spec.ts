@@ -1,37 +1,39 @@
 import { clearResultsDraft, readResultsDraft, writeResultsDraft } from './results-draft';
 
-const ORDER = '3b9f2a52-1c61-4f0e-9d0a-6a1c1c2f7e11';
+const ORDER = 'orden-1';
 
 describe('results draft', () => {
-  afterEach(() => sessionStorage.clear());
+  beforeEach(() => sessionStorage.clear());
 
-  it('keeps the draft of one order and gives it back as it was written', () => {
-    const draft = { orderId: ORDER, detailId: 'd1', rows: [{ analyteId: 'a1', value: '13,5', unit: 'g/dL' }] };
+  it('keeps every test of the draft, of one order, and gives it back as it was written', () => {
+    const draft = {
+      orderId: ORDER,
+      sections: [
+        { detailId: 'd1', rows: [{ analyteId: 'a1', value: '13,5', unit: 'g/dL' }] },
+        { detailId: 'd2', rows: [{ analyteId: 'a2', value: '98', unit: 'mg/dL' }] },
+      ],
+    };
 
     expect(writeResultsDraft(draft)).toBe(true);
     expect(readResultsDraft(ORDER)).toEqual(draft);
     expect(readResultsDraft('otra-orden')).toBeNull();
   });
 
-  it('is removed once the results are sent', () => {
-    writeResultsDraft({ orderId: ORDER, detailId: 'd1', rows: [] });
+  it('clearing the draft leaves nothing to restore', () => {
+    writeResultsDraft({ orderId: ORDER, sections: [] });
 
     clearResultsDraft(ORDER);
 
     expect(readResultsDraft(ORDER)).toBeNull();
   });
 
-  it('is never a reason to fail when the browser refuses storage', () => {
-    const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('quota');
-    });
-    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('blocked');
+  it('a draft that cannot be written is reported, not hidden', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full');
     });
 
-    expect(writeResultsDraft({ orderId: ORDER, detailId: 'd1', rows: [] })).toBe(false);
+    expect(writeResultsDraft({ orderId: ORDER, sections: [] })).toBe(false);
     expect(readResultsDraft(ORDER)).toBeNull();
-    storage.mockRestore();
-    read.mockRestore();
+    vi.restoreAllMocks();
   });
 });

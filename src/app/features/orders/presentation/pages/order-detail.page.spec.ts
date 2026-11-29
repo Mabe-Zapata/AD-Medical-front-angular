@@ -1,10 +1,12 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { By } from '@angular/platform-browser';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
+import { vi } from 'vitest';
 
 import { AppError } from '../../../../core/domain/app-error';
 import { SessionState } from '../../../auth/presentation/session.state';
 import { ListAnalytes } from '../../../knowledge/domain/usecases/knowledge-usecases';
-import { LabOrder, OrderDocument, Proposal } from '../../domain/entities/orders';
+import { LabOrder, LabResult, OrderDocument, Proposal, WorklistOrder } from '../../domain/entities/orders';
 import {
   ConfirmOrder,
   DecideProposal,
@@ -29,6 +31,7 @@ import {
   ListShadowEdits,
   RecordShadowSnapshot,
 } from '../../domain/usecases/shadow-usecases';
+import { ResultsFormComponent } from '../widgets/results-form';
 import { OrderDetailPage } from './order-detail.page';
 
 const ORDER_ID = '3b9f2a52-1c61-4f0e-9d0a-6a1c1c2f7e11';
@@ -79,6 +82,10 @@ interface Stubs {
   reviewFails: AppError | null;
   downloadFails: AppError | null;
   documents: OrderDocument[];
+  results: LabResult[];
+  worklist: WorklistOrder[];
+  /** The one test whose results the server refuses, to show a batch that partly fails. */
+  recordFailsFor: string | null;
   calls: Record<string, unknown[][]>;
 }
 
@@ -89,6 +96,22 @@ function permissions(...granted: string[]) {
   };
 }
 
+const RESULT: LabResult = {
+  id: 'result-1',
+  detailId: 'detail-1',
+  analyteName: 'Hemoglobina',
+  unit: 'g/dL',
+  numericValue: 9,
+  textValue: null,
+  referenceMin: 12,
+  referenceMax: 16,
+  interpretation: 'BAJO',
+  systemInterpretation: 'BAJO',
+  reviewed: false,
+  corrected: false,
+  correctionReason: null,
+};
+
 function setup(stubs: Partial<Stubs>, ...granted: string[]) {
   const state: Stubs = {
     orderFails: null,
@@ -98,6 +121,9 @@ function setup(stubs: Partial<Stubs>, ...granted: string[]) {
     reviewFails: null,
     downloadFails: null,
     documents: [],
+    results: [RESULT],
+    worklist: [],
+    recordFailsFor: null,
     calls: {},
     ...stubs,
   };
@@ -124,14 +150,14 @@ function setup(stubs: Partial<Stubs>, ...granted: string[]) {
           },
         },
       },
-      { provide: ListOrderResults, useValue: { execute: async () => [] } },
+      { provide: ListOrderResults, useValue: { execute: async () => state.results } },
       // The shadow panel has its own spec; here it only needs to exist.
       { provide: GetShadowReport, useValue: { execute: async () => ({ findings: [] }) } },
       { provide: RecordShadowSnapshot, useValue: { execute: async () => null } },
       { provide: EditShadowFinding, useValue: { execute: async () => '' } },
       { provide: ListShadowEdits, useValue: { execute: async () => [] } },
       { provide: GetProposal, useValue: { execute: async () => state.proposal } },
-      { provide: ListWorklist, useValue: { execute: async () => [] } },
+      { provide: ListWorklist, useValue: { execute: async () => state.worklist } },
       { provide: ListOrderDocuments, useValue: { execute: async () => state.documents } },
       {
         provide: DownloadDocument,
@@ -169,7 +195,12 @@ function setup(stubs: Partial<Stubs>, ...granted: string[]) {
       },
       {
         provide: RecordResults,
-        useValue: { execute: async (...args: unknown[]) => record('record', ...args) },
+        useValue: {
+          execute: async (...args: unknown[]) => {
+            record('record', ...args);
+            if (args[1] === state.recordFailsFor) throw new AppError('unknown', 'refused', undefined, 500);
+          },
+        },
       },
       { provide: UploadReport, useValue: { execute: async () => ({ fileName: 'x.pdf' }) } },
       {
@@ -260,6 +291,15 @@ describe('OrderDetailPage', () => {
     expect(el.textContent).toContain('HB-BAJA');
     expect(el.textContent).toContain('No es un diagnóstico');
     expect(el.textContent).toContain('Decisión médica');
+  });
+
+  it('keeps the proposal button disabled while the order has no results yet', async () => {
+    const { fixture, el } = setup({ results: [] }, ...DOCTOR);
+    await settle(fixture);
+
+    const button = [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('Generar propuesta'))!;
+    expect(button.disabled).toBe(true);
+    expect(el.textContent).toContain('Disponible cuando la orden tenga resultados registrados.');
   });
 
   it('explains in Spanish that the order is not complete yet', async () => {
@@ -410,7 +450,7 @@ describe('OrderDetailPage', () => {
     type(el, '#result-test', DETAIL_ID, 'change');
     type(el, '#analyte-0', ANALYTE_ID, 'change');
     type(el, '#value-0', '13,5');
-    el.querySelector<HTMLButtonElement>('app-results-form button[type=submit]')!.click();
+    buttonWith(el, 'Guardar resultados').click();
     await settle(fixture);
 
     expect(state.calls['record']).toHaveLength(1);
@@ -423,6 +463,9 @@ describe('OrderDetailPage', () => {
         unit: 'g/dL',
         numericValue: 13.5,
         textValue: null,
+        sampleType: null,
+        sampleContext: null,
+        method: null,
       },
     ]);
     expect(el.textContent).toContain('Resultados registrados.');
@@ -498,7 +541,10 @@ describe('OrderDetailPage', () => {
   it('discarding drops what was typed and keeps the draft that was already saved', async () => {
     sessionStorage.setItem(
       `medilo.results-draft.${ORDER_ID}`,
-      JSON.stringify({ orderId: ORDER_ID, detailId: DETAIL_ID, rows: [{ analyteId: ANALYTE_ID, value: '12', unit: '' }] }),
+      JSON.stringify({
+        orderId: ORDER_ID,
+        sections: [{ detailId: DETAIL_ID, rows: [{ analyteId: ANALYTE_ID, value: '12', unit: '' }] }],
+      }),
     );
     const { fixture, el } = setup({}, ...LAB);
     await settle(fixture);
@@ -515,6 +561,149 @@ describe('OrderDetailPage', () => {
 
     expect(el.querySelector('#result-test')).toBeNull();
     expect(sessionStorage.getItem(`medilo.results-draft.${ORDER_ID}`)).toContain(DETAIL_ID);
+    sessionStorage.clear();
+  });
+
+  it('the review table shows the reading the system gave, not the first option of the list', async () => {
+    const { fixture, el } = setup(
+      {
+        orderFails: new AppError('forbidden', 'no puede leer la orden', undefined, 403),
+        worklist: [restrictedOrder([{ detailId: DETAIL_ID, status: 'PENDIENTE' }])],
+        results: [{ ...RESULT, interpretation: 'NO_EVALUABLE', systemInterpretation: 'NO_EVALUABLE' }],
+      },
+      ...LAB,
+    );
+    await settle(fixture);
+
+    const select = el.querySelector<HTMLSelectElement>('select[aria-label="Tu lectura de Hemoglobina"]')!;
+    expect(select.selectedOptions[0]?.textContent?.trim()).toBe('No evaluable');
+  });
+
+  // The laboratory reads its orders from the queue: a 403 on the order itself is the restricted view.
+  const restrictedOrder = (pendingTests: { detailId: string; status: string }[]): WorklistOrder => ({
+    id: ORDER_ID,
+    origin: 'MEDICO',
+    priority: 'NORMAL',
+    status: 'EN_PROCESO',
+    orderedAt: '2026-11-20T10:00:00Z',
+    patientName: 'Ana López',
+    tests: pendingTests.map((t) => ({ ...t, testTypeId: 't-1-aaaa-bbbb', name: 'Hemograma completo' })),
+  });
+
+  /** Opens the results, types a value in every test, and saves them with the one button. */
+  async function saveOneTest(fixture: { whenStable(): Promise<unknown>; detectChanges(): void; componentInstance: unknown; debugElement: unknown }, el: HTMLElement) {
+    await openModal(fixture, el, 'Registrar resultados');
+    type Section = { rows: { at(i: number): { controls: { value: { setValue(v: string): void } } } } };
+    const debug = fixture.debugElement as { queryAll(p: unknown): { componentInstance: unknown }[] };
+    for (const d of debug.queryAll(By.directive(ResultsFormComponent))) {
+      (d.componentInstance as unknown as Section).rows.at(0).controls.value.setValue('12');
+    }
+    const component = fixture.componentInstance as unknown as {
+      saveAll(): Promise<void>;
+      onDialog(value: string): void;
+    };
+    await component.saveAll();
+    // Leaving after a save is the person's "Entendido" on the sent notice.
+    component.onDialog('ok');
+  }
+
+  it('after a save with tests still pending, the laboratory stays on the order it was filling in', async () => {
+    const { fixture, el, state } = setup(
+      {
+        orderFails: new AppError('forbidden', 'no puede leer la orden', undefined, 403),
+        worklist: [
+          restrictedOrder([
+            { detailId: DETAIL_ID, status: 'PENDIENTE' },
+            { detailId: OTHER_DETAIL, status: 'PENDIENTE' },
+          ]),
+        ],
+      },
+      ...LAB,
+    );
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await settle(fixture);
+    state.worklist = [restrictedOrder([{ detailId: OTHER_DETAIL, status: 'PENDIENTE' }])];
+
+    await saveOneTest(fixture, el);
+    await settle(fixture);
+
+    expect(navigate).not.toHaveBeenCalled();
+    navigate.mockRestore();
+  });
+
+  it('after the last pending test is saved, the laboratory goes back to the queue with the saved notice', async () => {
+    const { fixture, el, state } = setup(
+      {
+        orderFails: new AppError('forbidden', 'no puede leer la orden', undefined, 403),
+        worklist: [restrictedOrder([{ detailId: DETAIL_ID, status: 'PENDIENTE' }])],
+      },
+      ...LAB,
+    );
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await settle(fixture);
+    state.worklist = [];
+
+    await saveOneTest(fixture, el);
+    await settle(fixture);
+
+    expect(navigate).toHaveBeenCalledWith(['/ordenes'], { queryParams: { guardado: '1' } });
+    navigate.mockRestore();
+  });
+
+  it('saves every filled test: the ones that go through are recorded, the one refused stays marked', async () => {
+    const twoPending: LabOrder = {
+      ...baseOrder,
+      tests: [
+        { detailId: DETAIL_ID, testTypeId: 't-1-aaaa-bbbb', status: 'PENDIENTE' },
+        { detailId: OTHER_DETAIL, testTypeId: 't-1-aaaa-bbbb', status: 'PENDIENTE' },
+      ],
+    };
+    const { fixture, el, state } = setup({ order: twoPending, recordFailsFor: OTHER_DETAIL }, ...LAB);
+    await settle(fixture);
+    await openModal(fixture, el, 'Registrar resultados');
+    type Section = { rows: { at(i: number): { controls: { value: { setValue(v: string): void } } } } };
+    const sections = fixture.debugElement
+      .queryAll(By.directive(ResultsFormComponent))
+      .map((d) => d.componentInstance as unknown as Section);
+    expect(sections).toHaveLength(2);
+    for (const section of sections) section.rows.at(0).controls.value.setValue('12');
+
+    await (fixture.componentInstance as unknown as { saveAll(): Promise<void> }).saveAll();
+    await settle(fixture);
+
+    expect(state.calls['record']?.map((args) => args[1])).toEqual([DETAIL_ID, OTHER_DETAIL]);
+    expect(el.textContent).toContain('Guardamos 1 de 2 pruebas');
+    expect(el.textContent).toContain('Las pruebas marcadas no se guardaron');
+  });
+
+  it('a draft keeps every test with something typed in it, not only the one on screen', async () => {
+    sessionStorage.clear();
+    const twoPending: LabOrder = {
+      ...baseOrder,
+      tests: [
+        { detailId: DETAIL_ID, testTypeId: 't-1-aaaa-bbbb', status: 'PENDIENTE' },
+        { detailId: OTHER_DETAIL, testTypeId: 't-1-aaaa-bbbb', status: 'PENDIENTE' },
+      ],
+    };
+    const { fixture, el } = setup({ order: twoPending }, ...LAB);
+    await settle(fixture);
+    await openModal(fixture, el, 'Registrar resultados');
+    type Section = { rows: { at(i: number): { controls: { value: { setValue(v: string): void } } } } };
+    const sections = fixture.debugElement
+      .queryAll(By.directive(ResultsFormComponent))
+      .map((d) => d.componentInstance as unknown as Section);
+    for (const section of sections) section.rows.at(0).controls.value.setValue('12');
+    await settle(fixture);
+
+    buttonWith(el, '← Regresar').click();
+    await settle(fixture);
+    buttonWith(el, 'Guardar borrador').click();
+    await settle(fixture);
+
+    const saved = JSON.parse(sessionStorage.getItem(`medilo.results-draft.${ORDER_ID}`) ?? '{}') as {
+      sections: { detailId: string }[];
+    };
+    expect(saved.sections.map((s) => s.detailId)).toEqual([DETAIL_ID, OTHER_DETAIL]);
     sessionStorage.clear();
   });
 });

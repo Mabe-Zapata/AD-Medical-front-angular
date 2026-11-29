@@ -157,4 +157,47 @@ describe('HttpHistoriaRepository', () => {
     req.flush({ items: [{ codigo: 'PENICILINA', nombre: 'Penicilina', categoria: 'MEDICAMENTO' }] });
     expect(await promise).toEqual([{ code: 'PENICILINA', name: 'Penicilina', category: 'MEDICAMENTO' }]);
   });
+
+  it('maps the closed consultations of a patient with the doctor who registered each one', async () => {
+    const pending = repository.listConsultations(PATIENT);
+    const req = http.expectOne(`/api/v1/patients/${PATIENT}/historia/consultas`);
+    req.flush({
+      items: [
+        {
+          id: 'consulta-1',
+          cita_id: 'cita-1',
+          inicio_atencion: '2026-11-20T15:00:00',
+          fin_atencion: '2026-11-20T15:20:00',
+          observaciones: 'Faringitis aguda',
+          plan_tratamiento: null,
+          medico: { nombre: 'Ana Doc', registro_profesional: 'REG-1' },
+        },
+      ],
+    });
+    expect(await pending).toEqual([
+      {
+        id: 'consulta-1',
+        appointmentId: 'cita-1',
+        startedAt: '2026-11-20T15:00:00',
+        endedAt: '2026-11-20T15:20:00',
+        diagnosis: 'Faringitis aguda',
+        treatment: null,
+        doctorName: 'Ana Doc',
+        doctorRegistration: 'REG-1',
+      },
+    ]);
+  });
+
+  it('lists only the appointments of the chosen patient from the doctor agenda', async () => {
+    const pending = repository.listPatientAppointments(PATIENT);
+    const req = http.expectOne((r) => r.url === '/api/v1/appointments');
+    expect(req.request.params.get('limit')).toBe('200');
+    req.flush({
+      items: [
+        { id: 'cita-1', inicio: '2026-11-20T14:00:00Z', estado: 'COMPLETADA', paciente: { id: PATIENT } },
+        { id: 'cita-2', inicio: '2026-11-21T14:00:00Z', estado: 'CONFIRMADA', paciente: { id: 'otro' } },
+      ],
+    });
+    expect(await pending).toEqual([{ id: 'cita-1', startsAt: '2026-11-20T14:00:00Z', status: 'COMPLETADA' }]);
+  });
 });

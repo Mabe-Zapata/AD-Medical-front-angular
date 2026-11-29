@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
+import Swal from 'sweetalert2';
+import { vi } from 'vitest';
 
 import { APP_SETTINGS } from '../../../../core/config/app-settings';
 import { AppError } from '../../../../core/domain/app-error';
@@ -69,7 +71,8 @@ describe('LoginPage', () => {
     expect(navigate).toHaveBeenCalledWith('/inicio');
   });
 
-  it('explains wrong credentials in Spanish and never shows a support code', async () => {
+  it('explains wrong credentials in a dialog in Spanish and never shows a support code', async () => {
+    const fire = vi.spyOn(Swal, 'fire').mockResolvedValue({} as never);
     const { fixture, el, navigate } = setup(async () => {
       throw new AppError('invalid_credentials', 'x', 'corr-123');
     });
@@ -79,8 +82,13 @@ describe('LoginPage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(el.textContent).toContain('Ese correo y esa contraseña no coinciden.');
-    expect(el.textContent).not.toContain('corr-123');
+    expect(fire).toHaveBeenCalledWith(
+      expect.objectContaining({
+        icon: 'error',
+        text: expect.stringContaining('Ese correo y esa contraseña no coinciden.'),
+      }),
+    );
+    expect(JSON.stringify(fire.mock.calls)).not.toContain('corr-123');
     expect(navigate).not.toHaveBeenCalled();
   });
 

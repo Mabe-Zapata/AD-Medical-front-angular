@@ -47,6 +47,12 @@ export const routes: Routes = [
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'inicio' },
       {
+        path: 'cuenta',
+        title: 'Mi cuenta · Medilo',
+        loadComponent: () =>
+          import('./features/auth/presentation/pages/account.page').then((m) => m.AccountPage),
+      },
+      {
         path: 'inicio',
         title: 'Inicio · Medilo',
         loadComponent: () =>
@@ -54,8 +60,8 @@ export const routes: Routes = [
       },
       {
         path: 'agenda',
-        title: 'Agenda del médico · Medilo',
-        canActivate: [roleGuard('MEDICO')],
+        title: 'Agenda · Medilo',
+        canActivate: [roleGuard('MEDICO', 'LABORATORISTA')],
         loadComponent: () =>
           import('./features/agenda/presentation/pages/agenda.page').then((m) => m.AgendaPage),
       },
@@ -127,6 +133,12 @@ export const routes: Routes = [
           import('./features/reports/presentation/pages/monitoring.page').then(
             (m) => m.MonitoringPage,
           ),
+      },
+      {
+        path: 'perfil',
+        title: 'Mi perfil · Medilo',
+        loadComponent: () =>
+          import('./features/perfil/presentation/pages/perfil.page').then((m) => m.PerfilPage),
       },
       {
         path: 'usuarios',

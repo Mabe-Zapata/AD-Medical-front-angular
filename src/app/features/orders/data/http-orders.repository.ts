@@ -265,6 +265,9 @@ export class HttpOrdersRepository extends OrdersRepository {
           unidad: r.unit?.trim() || null,
           valor_numerico: r.numericValue,
           valor_texto: r.textValue?.trim() || null,
+          tipo_muestra: r.sampleType?.trim() || null,
+          contexto_muestra: r.sampleContext?.trim() || null,
+          metodo_analitico: r.method?.trim() || null,
         })),
       }),
     );

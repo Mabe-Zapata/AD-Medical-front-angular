@@ -1,9 +1,20 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 
 import { BannerComponent } from '../../../../shared/presentation/atoms/banner';
-import { VitalMeasures } from '../../domain/entities/historia';
+import { formatBranchDate, formatBranchTime } from '../../../../core/time/branch-time';
+import { PatientAppointment, VitalMeasures } from '../../domain/entities/historia';
 import { validateMotivo, validateVitals } from '../../domain/policies/historia-policies';
+import { cleanNumericInput, blockExponentKey } from '../../../../shared/presentation/forms/numeric-input';
 import { problemsSentence } from '../labels';
+
+const STATUS_LABEL: Readonly<Record<string, string>> = {
+  CONFIRMADA: 'Confirmada',
+  COMPLETADA: 'Completada',
+  CANCELADA: 'Cancelada',
+  NO_ASISTIO: 'No asistió',
+  PENDIENTE_PAGO: 'Pago pendiente',
+  EXPIRADA: 'Expirada',
+};
 
 /** Signs taken at an appointment, or a correction of signs already taken. Presentational. */
 @Component({
@@ -44,31 +55,39 @@ import { problemsSentence } from '../labels';
     <form class="stack" (submit)="onSubmit($event)" novalidate>
       @if (mode() === 'record') {
         <label class="field">
-          <strong>Cita (identificador)</strong>
-          <input class="input" name="appointment" [value]="appointmentId()" (input)="appointmentId.set(value($event))" />
+          <strong>Cita</strong>
+          <select class="input" name="appointment" [value]="appointmentId()" (change)="appointmentId.set(value($event))">
+            <option value="">Elige una cita</option>
+            @for (appointment of appointments(); track appointment.id) {
+              <option [value]="appointment.id">{{ appointmentLabel(appointment) }}</option>
+            }
+          </select>
         </label>
+        @if (appointments().length === 0) {
+          <p class="muted small">Este paciente no tiene citas tuyas. Registra los signos desde una cita.</p>
+        }
       }
       <div class="grid">
         <label class="field"><strong>Peso (kg)</strong>
-          <input class="input" name="weight" type="number" step="0.1" [value]="weight()" (input)="weight.set(value($event))" />
+          <input class="input" name="weight" type="number" inputmode="decimal" step="0.1" min="0" [value]="weight()" (keydown)="blockExponentKey($event)" (input)="weight.set(cleanNumericInput($event))" />
         </label>
         <label class="field"><strong>Talla (cm)</strong>
-          <input class="input" name="height" type="number" step="0.1" [value]="height()" (input)="height.set(value($event))" />
+          <input class="input" name="height" type="number" inputmode="decimal" step="0.1" min="0" [value]="height()" (keydown)="blockExponentKey($event)" (input)="height.set(cleanNumericInput($event))" />
         </label>
         <label class="field"><strong>Sistólica</strong>
-          <input class="input" name="systolic" type="number" [value]="systolic()" (input)="systolic.set(value($event))" />
+          <input class="input" name="systolic" type="number" inputmode="numeric" min="0" [value]="systolic()" (keydown)="blockExponentKey($event)" (input)="systolic.set(cleanNumericInput($event))" />
         </label>
         <label class="field"><strong>Diastólica</strong>
-          <input class="input" name="diastolic" type="number" [value]="diastolic()" (input)="diastolic.set(value($event))" />
+          <input class="input" name="diastolic" type="number" inputmode="numeric" min="0" [value]="diastolic()" (keydown)="blockExponentKey($event)" (input)="diastolic.set(cleanNumericInput($event))" />
         </label>
         <label class="field"><strong>Frecuencia cardiaca</strong>
-          <input class="input" name="heartRate" type="number" [value]="heartRate()" (input)="heartRate.set(value($event))" />
+          <input class="input" name="heartRate" type="number" inputmode="numeric" min="0" [value]="heartRate()" (keydown)="blockExponentKey($event)" (input)="heartRate.set(cleanNumericInput($event))" />
         </label>
         <label class="field"><strong>Temperatura (°C)</strong>
-          <input class="input" name="temperature" type="number" step="0.1" [value]="temperature()" (input)="temperature.set(value($event))" />
+          <input class="input" name="temperature" type="number" inputmode="decimal" step="0.1" min="0" [value]="temperature()" (keydown)="blockExponentKey($event)" (input)="temperature.set(cleanNumericInput($event))" />
         </label>
         <label class="field"><strong>Saturación (%)</strong>
-          <input class="input" name="oxygen" type="number" [value]="oxygen()" (input)="oxygen.set(value($event))" />
+          <input class="input" name="oxygen" type="number" inputmode="numeric" min="0" [value]="oxygen()" (keydown)="blockExponentKey($event)" (input)="oxygen.set(cleanNumericInput($event))" />
         </label>
       </div>
       @if (mode() === 'correct') {
@@ -92,6 +111,8 @@ export class VitalsFormComponent {
   readonly serverError = input<string | null>(null);
   /** The measures being corrected, so the correction starts from what was recorded. */
   readonly initial = input<Partial<VitalMeasures> | null>(null);
+  /** The doctor's appointments with the patient, offered as the appointment to record the vitals at. */
+  readonly appointments = input<readonly PatientAppointment[]>([]);
 
   readonly submitRecord = output<{ appointmentId: string; measures: VitalMeasures }>();
   readonly submitCorrection = output<{ measures: VitalMeasures; reason: string }>();
@@ -115,9 +136,17 @@ export class VitalsFormComponent {
     return problems.length > 0 ? problemsSentence(problems) : this.serverError();
   });
 
+  protected appointmentLabel(appointment: PatientAppointment): string {
+    const status = STATUS_LABEL[appointment.status] ?? appointment.status;
+    return `${formatBranchDate(appointment.startsAt)} ${formatBranchTime(appointment.startsAt)} · ${status}`;
+  }
+
   protected value(event: Event): string {
     return (event.target as HTMLInputElement).value;
   }
+
+  protected readonly blockExponentKey = blockExponentKey;
+  protected readonly cleanNumericInput = cleanNumericInput;
 
   protected onSubmit(event: Event): void {
     event.preventDefault();

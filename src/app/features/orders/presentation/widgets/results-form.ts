@@ -19,6 +19,7 @@ import { sanitizeResultValue, sanitizeUnit } from '../../../../core/domain/text'
 import { sanitizeOnType } from '../../../../shared/presentation/forms/sanitize-on-type';
 import { NewResult, OrderTest, TestAnalyte } from '../../domain/entities/orders';
 import { MAX_RESULTS_PER_TEST } from '../../domain/policies/orders-policies';
+import { digitLimitFor, isWithinDigitLimit, maxInputLength } from '../../domain/policies/result-digits';
 import { TEST_STATUS_LABELS, label } from '../labels';
 
 /** An analyte the laboratory can report, from the clinical knowledge. */
@@ -36,11 +37,17 @@ export interface ResultsSubmission {
   readonly results: readonly NewResult[];
 }
 
+/** Sample types the laboratory picks from; the same words the clinical references use. */
+export const SAMPLE_TYPES: readonly string[] = ['sangre total', 'plasma', 'suero'];
+
 /** One analyte row as typed, kept so an unsent form can come back exactly as it was. */
 export interface AnalyteRowDraft {
   readonly analyteId: string;
   readonly value: string;
   readonly unit: string;
+  readonly sampleType?: string;
+  readonly sampleContext?: string;
+  readonly method?: string;
 }
 
 export interface ResultsFormDraft {
@@ -123,17 +130,39 @@ export interface ResultsFormDraft {
                 class="input value"
                 formControlName="value"
                 [attr.inputmode]="isNumeric(i) ? 'decimal' : 'text'"
+                [attr.maxlength]="maxLengthFor(i)"
                 autocomplete="off"
               />
               @if (row.controls.value.touched && row.controls.value.invalid) {
-                <span class="field-error">
-                  {{ isNumeric(i) ? 'Escribe un número, por ejemplo 12,5.' : 'Escribe el valor.' }}
-                </span>
+                <span class="field-error">{{ valueMessage(i) }}</span>
               }
             </div>
             <div class="field">
               <label [for]="'unit-' + i">Unidad</label>
               <input [id]="'unit-' + i" class="input" formControlName="unit" autocomplete="off" />
+            </div>
+          </div>
+          <div class="result-sample">
+            <div class="field">
+              <label [for]="'sample-' + i">Tipo de muestra</label>
+              <select [id]="'sample-' + i" class="input" formControlName="sampleType">
+                <option value="">Sin indicar</option>
+                @for (sample of sampleTypes; track sample) {
+                  <option [value]="sample">{{ sample }}</option>
+                }
+              </select>
+            </div>
+            <div class="field">
+              <label [for]="'context-' + i">Ayunas</label>
+              <select [id]="'context-' + i" class="input" formControlName="sampleContext">
+                <option value="">Sin indicar</option>
+                <option value="AYUNO">En ayunas</option>
+                <option value="NO_AYUNO">No estaba en ayunas</option>
+              </select>
+            </div>
+            <div class="field">
+              <label [for]="'method-' + i">Método (opcional)</label>
+              <input [id]="'method-' + i" class="input" formControlName="method" maxlength="150" autocomplete="off" />
             </div>
           </div>
         </article>
@@ -147,17 +176,23 @@ export interface ResultsFormDraft {
         <p class="hint">Recuperamos tu borrador guardado en este navegador.</p>
       }
 
+      @if (failure(); as message) {
+        <p class="field-error" role="alert">{{ message }}</p>
+      }
+
       <footer class="results-actions">
         <button class="btn btn--small" type="button" [disabled]="rows.length >= max" (click)="addRow()">
           + Agregar otro resultado
         </button>
-        <button class="btn btn--primary" type="submit" [disabled]="busy() || analytes().length === 0">
-          @if (busy()) {
-            <span class="spinner" aria-hidden="true"></span> Guardando…
-          } @else {
-            Guardar resultados
-          }
-        </button>
+        @if (!batch()) {
+          <button class="btn btn--primary" type="submit" [disabled]="busy() || analytes().length === 0">
+            @if (busy()) {
+              <span class="spinner" aria-hidden="true"></span> Guardando…
+            } @else {
+              Guardar resultados
+            }
+          </button>
+        }
       </footer>
     </form>
   `,
@@ -211,6 +246,12 @@ export interface ResultsFormDraft {
       gap: 12px;
       align-items: start;
     }
+    .result-sample {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr 1.4fr;
+      gap: 12px;
+      align-items: start;
+    }
     .value {
       font-size: 1.125rem;
       font-weight: 700;
@@ -240,6 +281,10 @@ export class ResultsFormComponent implements OnInit {
   /** A draft saved in this browser for this order, restored when the test matches. */
   readonly draft = input<ResultsFormDraft | null>(null);
   readonly busy = input(false);
+  /** Why the last save of this test did not go through, shown on its card until it is saved. */
+  readonly failure = input<string | null>(null);
+  /** The page saves every test at once from its own button: then this form has no save button. */
+  readonly batch = input(false);
   readonly submitted = output<ResultsSubmission>();
   /** What the person typed and whether it differs from what was on screen when the form opened. */
   readonly state = output<{ dirty: boolean; draft: ResultsFormDraft }>();
@@ -250,6 +295,7 @@ export class ResultsFormComponent implements OnInit {
   private readonly valueInputs = viewChildren<ElementRef<HTMLInputElement>>('valueInput');
 
   protected readonly max = MAX_RESULTS_PER_TEST;
+  protected readonly sampleTypes = SAMPLE_TYPES;
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -285,6 +331,9 @@ export class ResultsFormComponent implements OnInit {
         analyteId: row.controls.analyteId.value,
         value: row.controls.value.value,
         unit: row.controls.unit.value,
+        sampleType: row.controls.sampleType.value,
+        sampleContext: row.controls.sampleContext.value,
+        method: row.controls.method.value,
       })),
     };
   }
@@ -303,7 +352,14 @@ export class ResultsFormComponent implements OnInit {
       this.rows.clear();
       for (const saved of draft.rows) {
         const row = this.newRow();
-        row.patchValue({ analyteId: saved.analyteId, value: saved.value, unit: saved.unit });
+        row.patchValue({
+          analyteId: saved.analyteId,
+          value: saved.value,
+          unit: saved.unit,
+          sampleType: saved.sampleType ?? '',
+          sampleContext: saved.sampleContext ?? '',
+          method: saved.method ?? '',
+        });
         this.rows.push(row);
       }
       this.restored.set(true);
@@ -354,6 +410,22 @@ export class ResultsFormComponent implements OnInit {
     return this.optionOf(index)?.valueType === 'NUMERICO';
   }
 
+  /** A numeric field can not take more characters than its unit's digits need. Text fields are unlimited here. */
+  protected maxLengthFor(index: number): number | null {
+    if (!this.isNumeric(index)) return null;
+    return maxInputLength(digitLimitFor(this.optionOf(index)?.unit));
+  }
+
+  /** The message under a value: the digit limit of its unit when that is the problem, else the type error. */
+  protected valueMessage(index: number): string {
+    if (!this.isNumeric(index)) return 'Escribe el valor.';
+    const limit = digitLimitFor(this.optionOf(index)?.unit);
+    if (this.rows.at(index)?.controls.value.hasError('digits')) {
+      return `Esta prueba admite hasta ${limit.integer} dígitos antes del decimal y ${limit.decimals} después.`;
+    }
+    return 'Escribe un número, por ejemplo 12,5.';
+  }
+
   /** Mandatory analytes first (the test is complete with them); none marked, then all of them. */
   private loadRows(analytes: readonly TestAnalyte[]): void {
     if (analytes.length === 0) return;
@@ -381,7 +453,13 @@ export class ResultsFormComponent implements OnInit {
     for (const row of this.rows.controls) {
       const match = saved.get(row.controls.analyteId.value);
       if (!match) continue;
-      row.patchValue({ value: match.value, unit: match.unit });
+      row.patchValue({
+        value: match.value,
+        unit: match.unit,
+        sampleType: match.sampleType ?? '',
+        sampleContext: match.sampleContext ?? '',
+        method: match.method ?? '',
+      });
       restored = true;
     }
     this.restored.set(restored);
@@ -404,9 +482,23 @@ export class ResultsFormComponent implements OnInit {
   }
 
   protected submit(): void {
-    if (this.form.invalid) {
+    const section = this.collect();
+    if (section === 'empty') {
       this.form.markAllAsTouched();
       return;
+    }
+    if (section !== 'invalid') this.submitted.emit(section);
+  }
+
+  /**
+   * The results of this test, ready to send, without sending them. The page calls it for every test of
+   * an order it saves at once: 'empty' when nothing was typed here, 'invalid' when a value is wrong.
+   */
+  collect(): ResultsSubmission | 'empty' | 'invalid' {
+    if (!this.hasTypedValues()) return 'empty';
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return 'invalid';
     }
     const results: NewResult[] = this.rows.controls.map((row, index) => {
       const option = this.optionOf(index)!;
@@ -418,9 +510,12 @@ export class ResultsFormComponent implements OnInit {
         unit: row.controls.unit.value.trim() || null,
         numericValue: numeric ? Number(raw.replace(',', '.')) : null,
         textValue: numeric ? null : raw,
+        sampleType: row.controls.sampleType.value || null,
+        sampleContext: row.controls.sampleContext.value || null,
+        method: row.controls.method.value.trim() || null,
       };
     });
-    this.submitted.emit({ detailId: this.form.controls.detailId.value, results });
+    return { detailId: this.form.controls.detailId.value, results };
   }
 
   private optionOf(index: number): AnalyteOption | undefined {
@@ -433,6 +528,9 @@ export class ResultsFormComponent implements OnInit {
       analyteId: ['', [Validators.required]],
       value: ['', [Validators.required, this.valueMatchesType()]],
       unit: [''],
+      sampleType: [''],
+      sampleContext: [''],
+      method: [''],
     });
     sanitizeOnType(group.controls.value, sanitizeResultValue, this.destroyRef);
     sanitizeOnType(group.controls.unit, sanitizeUnit, this.destroyRef);
@@ -445,9 +543,9 @@ export class ResultsFormComponent implements OnInit {
       const parent = control.parent as { controls?: { analyteId?: { value: string } } } | null;
       const option = this.analytes().find((a) => a.id === parent?.controls?.analyteId?.value);
       if (option?.valueType !== 'NUMERICO' || !control.value.trim()) return null;
-      return Number.isFinite(Number(control.value.trim().replace(',', '.')))
-        ? null
-        : { number: true };
+      const text = control.value.trim();
+      if (!Number.isFinite(Number(text.replace(',', '.')))) return { number: true };
+      return isWithinDigitLimit(text, digitLimitFor(option.unit)) ? null : { digits: true };
     };
   }
 }

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChildren } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { AppError, ErrorKind } from '../../../../core/domain/app-error';
@@ -44,6 +44,8 @@ import {
   ReviewResults,
   UploadReport,
 } from '../../domain/usecases/orders-usecases';
+import { ShadowReport } from '../../domain/entities/shadow';
+import { GetShadowReport } from '../../domain/usecases/shadow-usecases';
 import { ORDER_STATUS_LABELS, PRIORITY_LABELS, TEST_STATUS_LABELS, label } from '../labels';
 import { DecisionFormComponent, DecisionSubmission } from '../widgets/decision-form';
 import { ReviewsState } from '../reviews.state';
@@ -327,11 +329,12 @@ interface OrderDialog {
                       <select
                         class="input"
                         [attr.aria-label]="'Tu lectura de ' + result.analyteName"
-                        [value]="readingFor(result.id)"
                         (change)="setReading(result.id, $event)"
                       >
                         @for (reading of readings; track reading) {
-                          <option [value]="reading">{{ readingLabels[reading] }}</option>
+                          <option [value]="reading" [selected]="reading === readingFor(result.id)">
+                            {{ readingLabels[reading] }}
+                          </option>
                         }
                       </select>
                     </td>
@@ -526,18 +529,42 @@ interface OrderDialog {
             @if (error(); as e) {
               <app-banner tone="danger">{{ e.message }}</app-banner>
             }
-            <app-results-form
-              [tests]="pendingTests()"
-              [analytes]="analyteOptions()"
-              [testAnalytes]="testAnalytes()"
-              (testChanged)="loadTestAnalytes($event)"
-              [busy]="busy() === 'results'"
-              [initialDetailId]="initialDetail"
-              [draft]="draft()"
-              (state)="formState.set($event)"
-              (back)="requestCloseResults()"
-              (submitted)="saveResults($event)"
-            />
+            @if (pendingTests().length === 0) {
+              <!-- Working blind: the queue does not list the test, so only its identifier is known. -->
+              <app-results-form
+                [tests]="[]"
+                [analytes]="analyteOptions()"
+                [testAnalytes]="testAnalytes()"
+                [busy]="busy() === 'results'"
+                [initialDetailId]="initialDetail"
+                [draft]="draftOf(initialDetail)"
+                [batch]="true"
+                (back)="requestCloseResults()"
+                (submitted)="saveAll()"
+              />
+            } @else {
+              @for (test of pendingTests(); track test.detailId) {
+                <app-results-form
+                  [tests]="[test]"
+                  [analytes]="optionsOf(test.testTypeId)"
+                  [testAnalytes]="analytesOf(test.testTypeId)"
+                  [busy]="busy() === 'results'"
+                  [initialDetailId]="test.detailId"
+                  [draft]="draftOf(test.detailId)"
+                  [failure]="failureOf(test.detailId)"
+                  [batch]="true"
+                  (back)="requestCloseResults()"
+                  (submitted)="saveAll()"
+                />
+              }
+            }
+            <button class="btn btn--primary" type="button" [disabled]="busy() === 'results'" (click)="saveAll()">
+              @if (busy() === 'results') {
+                <span class="spinner" aria-hidden="true"></span> Guardando…
+              } @else {
+                Guardar resultados
+              }
+            </button>
           </app-modal>
         }
 
@@ -557,7 +584,11 @@ interface OrderDialog {
         <section class="card stack">
           <h2>Propuesta clínica</h2>
           @if (proposal(); as p) {
-            <app-proposal-view [proposal]="p" />
+            <app-proposal-view
+              [proposal]="p"
+              [diagnostics]="diagnostics()"
+              [diagnosticsNotice]="diagnosticsNotice()"
+            />
             @if (canDecide && p.status === 'PENDIENTE') {
               <h3>Decisión médica</h3>
               <div>
@@ -588,7 +619,7 @@ interface OrderDialog {
               <button
                 class="btn btn--primary"
                 type="button"
-                [disabled]="busy() === 'evaluate'"
+                [disabled]="busy() === 'evaluate' || results().length === 0"
                 (click)="evaluate()"
               >
                 @if (busy() === 'evaluate') {
@@ -597,13 +628,16 @@ interface OrderDialog {
                   Generar propuesta preliminar
                 }
               </button>
+              @if (results().length === 0) {
+                <p class="muted small">Disponible cuando la orden tenga resultados registrados.</p>
+              }
             </div>
           }
         </section>
       }
 
       @if (order() && canSeeProposal) {
-        <app-shadow-panel [orderId]="orderId" [canRecord]="canDecide" />
+        <app-shadow-panel [orderId]="orderId" [canRecord]="canDecide" [hasResults]="results().length > 0" />
       }
 
       @if (order(); as o) {
@@ -692,6 +726,10 @@ export class OrderDetailPage {
   protected readonly documents = signal<readonly OrderDocument[]>([]);
   private readonly evaluateOrder = inject(EvaluateOrder);
   private readonly getProposal = inject(GetProposal);
+  private readonly getShadowReport = inject(GetShadowReport);
+  /** Condition readings of this order for the proposal; null until read or when they cannot be. */
+  protected readonly diagnostics = signal<ShadowReport | null>(null);
+  protected readonly diagnosticsNotice = signal<string | null>(null);
   private readonly decideProposal = inject(DecideProposal);
   private readonly reviewOrder = inject(ReviewOrder);
   private readonly listAnalytes = inject(ListAnalytes);
@@ -749,13 +787,18 @@ export class OrderDetailPage {
   protected readonly analytes = signal<readonly AnalyteOption[]>([]);
   protected readonly restricted = signal(false);
   /** What the open results form holds, reported by the form on every change. */
-  protected readonly formState = signal<{ dirty: boolean; draft: ResultsFormDraft } | null>(null);
   protected readonly draft = signal<ResultsDraft | null>(null);
   protected readonly dialog = signal<OrderDialog | null>(null);
   /** The laboratory's queue entry for this order: its tests carry names, the order itself is closed. */
   protected readonly queueItem = signal<WorklistOrder | null>(null);
   /** The analytes of the test being recorded, mandatory ones first. */
   protected readonly testAnalytes = signal<readonly TestAnalyte[]>([]);
+  /** Every pending test of the order is its own section: its analytes and their choices, by test type. */
+  protected readonly sectionAnalytes = signal<Record<string, readonly TestAnalyte[]>>({});
+  protected readonly sectionOptions = signal<Record<string, readonly AnalyteOption[]>>({});
+  /** Why a test of a batch was not saved, by its detail id. Cleared once that test goes through. */
+  protected readonly sectionFailures = signal<Record<string, string>>({});
+  private readonly sections = viewChildren(ResultsFormComponent);
   /** The API said this order already has its review (written elsewhere): the text cannot be read back. */
   protected readonly alreadyReviewed = signal(false);
   protected readonly reviewed = computed(() => this.reviews.of(this.orderId));
@@ -811,7 +854,6 @@ export class OrderDetailPage {
 
   protected closeModal(): void {
     this.modal.set(null);
-    this.formState.set(null);
   }
 
   /** Opens the results form, with the draft saved in this browser for this order if there is one. */
@@ -839,12 +881,8 @@ export class OrderDetailPage {
 
   protected openResults(): void {
     this.draft.set(readResultsDraft(this.orderId));
-    // Opened from the queue the test is already chosen, so the form never emits testChanged:
-    // load its analytes here, or the rows stay empty.
-    const test = [...(this.order()?.tests ?? []), ...(this.queueItem()?.tests ?? [])].find(
-      (t) => t.detailId === this.initialDetail,
-    );
-    if (test) void this.loadTestAnalytes(test.testTypeId);
+    // Every pending test is a section with its own rows, so each one loads its analytes here.
+    for (const test of this.pendingTests()) void this.loadTestAnalytes(test.testTypeId);
     this.openModal('results');
   }
 
@@ -852,7 +890,7 @@ export class OrderDetailPage {
   protected requestCloseResults(): void {
     // A decision is already on screen (Escape reaches both the modal and the dialog): keep it.
     if (this.dialog()) return;
-    if (!this.formState()?.dirty) {
+    if (this.typedSections().length === 0) {
       this.closeModal();
       return;
     }
@@ -883,9 +921,21 @@ export class OrderDetailPage {
     if (kind === 'confirm' && value === 'upload') document.getElementById('report-file')?.focus();
   }
 
+  /** The sections of the results form that have something typed in them, as a draft would keep them. */
+  private typedSections(): ResultsFormDraft[] {
+    return this.sections()
+      .map((section) => section.snapshot())
+      .filter((draft) => draft.rows.some((row) => row.value.trim() !== ''));
+  }
+
+  /** The draft of one test, if the person left typed results for it in this browser. */
+  protected draftOf(detailId: string): ResultsFormDraft | null {
+    return this.draft()?.sections.find((section) => section.detailId === detailId) ?? null;
+  }
+
   private saveDraft(): void {
-    const state = this.formState();
-    const saved = state !== null && writeResultsDraft({ orderId: this.orderId, ...state.draft });
+    const sections = this.typedSections();
+    const saved = sections.length > 0 && writeResultsDraft({ orderId: this.orderId, sections });
     this.closeModal();
     if (!saved) {
       this.dialog.set({
@@ -909,9 +959,21 @@ export class OrderDetailPage {
     }
   }
 
+  /**
+   * The laboratory stays on the order while it has tests still pending, refreshed so the saved test
+   * shows as done. A completed order leaves the queue, and the laboratory can no longer read it: then
+   * it goes back to the queue, where the next pending order is one click away.
+   */
   private async leaveAfterSent(): Promise<void> {
-    // The laboratory goes back to its queue, where the next pending order is one click away.
-    if (this.restricted()) await this.router.navigate(['/ordenes'], { queryParams: { guardado: '1' } });
+    if (!this.restricted()) return;
+    this.closeModal();
+    await this.loadQueueItem();
+    if (this.queueItem() === null) {
+      await this.router.navigate(['/ordenes'], { queryParams: { guardado: '1' } });
+      return;
+    }
+    await this.loadResultsForReview();
+    this.notice.set('Resultados registrados. Esta orden tiene pruebas pendientes.');
   }
 
   protected readingFor(resultId: string): Reading {
@@ -979,34 +1041,117 @@ export class OrderDetailPage {
     );
   }
 
-  protected async saveResults({ detailId, results }: ResultsSubmission): Promise<void> {
-    await this.run(
-      'results',
-      async () => {
-        await this.recordResults.execute(this.orderId, detailId, results);
-        this.notice.set('Resultados registrados.');
-      },
-      RESULTS_ERRORS,
-    );
-    if (this.error()) return;
+  protected async loadTestAnalytes(testTypeId: string): Promise<void> {
+    let analytes: readonly TestAnalyte[] = [];
+    try {
+      analytes = await this.listTestAnalytes.execute(testTypeId);
+    } catch {
+      // Without the list the form still works with every analyte, just without the prefill.
+    }
+    this.testAnalytes.set(analytes);
+    this.sectionAnalytes.update((map) => ({ ...map, [testTypeId]: analytes }));
+    this.sectionOptions.update((map) => ({
+      ...map,
+      [testTypeId]: analytes.map((a) => ({ id: a.id, name: a.name, unit: a.unit, valueType: a.valueType })),
+    }));
+  }
+
+  protected analytesOf(testTypeId: string): readonly TestAnalyte[] {
+    return this.sectionAnalytes()[testTypeId] ?? [];
+  }
+
+  protected optionsOf(testTypeId: string): readonly AnalyteOption[] {
+    return this.sectionOptions()[testTypeId] ?? [];
+  }
+
+  protected failureOf(detailId: string): string | null {
+    return this.sectionFailures()[detailId] ?? null;
+  }
+
+  /**
+   * Saves every test the laboratory filled in. Each test is sent on its own: the ones that go through
+   * are recorded, and the ones that do not stay on screen marked, so they can be sent again without
+   * retyping. Nothing is sent when a value is invalid, so the person can correct it first.
+   */
+  protected async saveAll(): Promise<void> {
+    const outcomes = this.sections().map((section) => section.collect());
+    if (outcomes.includes('invalid')) {
+      this.dialog.set({
+        kind: 'info',
+        title: 'Revisa los valores',
+        message: 'Algunos resultados no son válidos. Corrígelos y vuelve a guardar: todavía no se envió ninguna prueba.',
+        actions: [{ label: 'Entendido', value: 'ok', tone: 'primary' }],
+        dismiss: 'ok',
+      });
+      return;
+    }
+    const submissions = outcomes.filter((o): o is ResultsSubmission => typeof o !== 'string');
+    if (submissions.length === 0) {
+      this.dialog.set({
+        kind: 'info',
+        title: 'Falta un resultado',
+        message: 'Escribe al menos un resultado antes de guardar.',
+        actions: [{ label: 'Entendido', value: 'ok', tone: 'primary' }],
+        dismiss: 'ok',
+      });
+      return;
+    }
+    await this.sendSubmissions(submissions);
+  }
+
+  private async sendSubmissions(submissions: readonly ResultsSubmission[]): Promise<void> {
+    const failures: Record<string, string> = {};
+    let saved = 0;
+    this.busy.set('results');
+    this.notice.set(null);
+    this.error.set(null);
+    try {
+      for (const submission of submissions) {
+        try {
+          await this.recordResults.execute(this.orderId, submission.detailId, submission.results);
+          saved += 1;
+        } catch (error) {
+          failures[submission.detailId] = describeError(error, RESULTS_ERRORS).message;
+        }
+      }
+    } finally {
+      this.busy.set(null);
+    }
+    this.sectionFailures.set(failures);
+    await this.reloadAfterSave();
+
+    if (Object.keys(failures).length > 0) {
+      this.dialog.set({
+        kind: 'info',
+        title: `Guardamos ${saved} de ${submissions.length} pruebas`,
+        message:
+          'Las pruebas marcadas no se guardaron. Revísalas y vuelve a intentarlo: lo demás ya quedó registrado.',
+        actions: [{ label: 'Entendido', value: 'ok', tone: 'primary' }],
+        dismiss: 'ok',
+      });
+      return;
+    }
     clearResultsDraft(this.orderId);
     this.draft.set(null);
+    this.notice.set('Resultados registrados.');
     this.dialog.set({
       kind: 'sent',
-      title: 'Resultado enviado',
-      message: 'Los resultados de la prueba quedaron registrados.',
+      title: saved === 1 ? 'Resultado enviado' : 'Resultados enviados',
+      message: `Los resultados de ${saved} ${saved === 1 ? 'prueba quedaron' : 'pruebas quedaron'} registrados.`,
       actions: [{ label: 'Entendido', value: 'ok', tone: 'primary' }],
       dismiss: 'ok',
     });
   }
 
-  protected async loadTestAnalytes(testTypeId: string): Promise<void> {
-    try {
-      this.testAnalytes.set(await this.listTestAnalytes.execute(testTypeId));
-    } catch {
-      // Without the list the form still works with every analyte, just without the prefill.
-      this.testAnalytes.set([]);
+  /** Reads the order again so the tests just saved leave the pending list. */
+  private async reloadAfterSave(): Promise<void> {
+    if (this.restricted()) {
+      await this.loadQueueItem();
+      await this.loadResultsForReview();
+      return;
     }
+    await this.refresh();
+    if (this.pendingTests().length === 0) this.closeModal();
   }
 
   protected pickFile(event: Event): void {
@@ -1073,6 +1218,7 @@ export class OrderDetailPage {
       'evaluate',
       async () => {
         this.proposal.set(await this.evaluateOrder.execute(this.orderId));
+        await this.loadDiagnostics();
         this.notice.set('Propuesta preliminar generada. Revísala y registra tu decisión.');
       },
       EVALUATE_ERRORS,
@@ -1196,5 +1342,28 @@ export class OrderDetailPage {
     }
     this.results.set(await this.listResults.execute(this.orderId));
     this.proposal.set(this.canSeeProposal ? await this.getProposal.execute(this.orderId) : null);
+    await this.loadDiagnostics();
+  }
+
+  /**
+   * The condition readings (anaemia, diabetes, iron, microcytosis), read live with the same engine
+   * as the shadow panel. Read-only: nothing is stored. When they cannot be read the proposal stays,
+   * with a notice in place of the readings.
+   */
+  private async loadDiagnostics(): Promise<void> {
+    if (!this.proposal() || !this.canSeeProposal) {
+      this.diagnostics.set(null);
+      this.diagnosticsNotice.set(null);
+      return;
+    }
+    try {
+      this.diagnostics.set(await this.getShadowReport.execute(this.orderId));
+      this.diagnosticsNotice.set(null);
+    } catch {
+      this.diagnostics.set(null);
+      this.diagnosticsNotice.set(
+        'No pudimos calcular los diagnósticos de esta orden. La propuesta sigue vigente.',
+      );
+    }
   }
 }

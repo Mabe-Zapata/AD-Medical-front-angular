@@ -9,6 +9,8 @@ import type {
   EventFilter,
   EventPage,
   HistoryEntry,
+  PastConsultation,
+  PatientAppointment,
   PatientOption,
   VitalMeasures,
   VitalSigns,
@@ -36,6 +38,22 @@ export class ListHistoryPatients {
 
 async execute(): Promise<PatientOption[]> {
     return this.repository.listPatients();
+  }
+}
+
+export class ListPatientAppointments {
+  constructor(private readonly repository: HistoriaRepository) {}
+
+  async execute(patientId: string): Promise<PatientAppointment[]> {
+    return this.repository.listPatientAppointments(patientId);
+  }
+}
+
+export class ListPastConsultations {
+  constructor(private readonly repository: HistoriaRepository) {}
+
+  async execute(patientId: string): Promise<PastConsultation[]> {
+    return this.repository.listConsultations(patientId);
   }
 }
 

@@ -12,14 +12,30 @@ export interface DoctorHours {
   readonly effectiveFrom: string;
   readonly current: readonly WorkBlock[];
   readonly next: readonly WorkBlock[];
+  /** Whether the administrator already generated the slots of next week (the hours are confirmed). */
+  readonly nextConfirmed: boolean;
+  /** ISO instant before which hours cannot change in the week in progress (now + two hours). */
+  readonly currentWeekCutoff: string;
+}
+
+/** The proposal of one week, and whether the administrator already generated it. */
+export interface WeekProposal {
+  readonly slots: ProposedSlot[];
+  readonly confirmed: boolean;
 }
 
 /** One-hour appointment slot the administrator can create. `window` says who it serves. */
 export interface ProposedSlot {
   readonly startUtc: string;
   readonly endUtc: string;
-  /** MANANA: sample collection (until 10:00). TARDE: consultations (from 12:00). */
+  /** MANANA: sample collection (until 12:00). TARDE: consultations (from 12:00). */
   readonly window: 'MANANA' | 'TARDE';
+}
+
+/** A laboratory staff member who can be in charge of the sample collections of a week. */
+export interface LaboratoryStaff {
+  readonly id: string;
+  readonly name: string;
 }
 
 export interface Consultorio {

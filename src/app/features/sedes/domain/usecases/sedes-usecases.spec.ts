@@ -46,17 +46,19 @@ describe('CreateSedeWithOffices', () => {
     const result = await new CreateSedeWithOffices(repo).execute({
       name: '  Sede Norte ',
       address: ' Av. 1 ',
-      offices: ['Consultorio 1', 'consultorio 1', '  ', 'Consultorio 2'],
+      latitude: null, longitude: null, offices: ['Consultorio 1', 'consultorio 1', '  ', 'Consultorio 2'],
     });
 
-    expect(repo.created).toEqual([{ name: 'Sede Norte', address: 'Av. 1' }]);
+    expect(repo.created).toEqual([
+      { name: 'Sede Norte', address: 'Av. 1', latitude: null, longitude: null },
+    ]);
     expect(repo.offices.map((o) => o.name)).toEqual(['Consultorio 1', 'Consultorio 2']);
     expect(result.failedOffices).toEqual([]);
   });
 
   it('stores an empty address as null', async () => {
     const repo = new FakeRepository();
-    await new CreateSedeWithOffices(repo).execute({ name: 'Sede', address: '  ', offices: [] });
+    await new CreateSedeWithOffices(repo).execute({ name: 'Sede', address: '  ', latitude: null, longitude: null, offices: [] });
     expect(repo.created[0].address).toBeNull();
   });
 
@@ -66,7 +68,7 @@ describe('CreateSedeWithOffices', () => {
     const result = await new CreateSedeWithOffices(repo).execute({
       name: 'Sede',
       address: '',
-      offices: ['Consultorio 1', 'Consultorio 2', 'Consultorio 3'],
+      latitude: null, longitude: null, offices: ['Consultorio 1', 'Consultorio 2', 'Consultorio 3'],
     });
 
     expect(result.sedeId).toBeTruthy();
@@ -78,7 +80,7 @@ describe('CreateSedeWithOffices', () => {
     const repo = new FakeRepository();
     repo.failOn = (call) => call === 'createSede';
     await expect(
-      new CreateSedeWithOffices(repo).execute({ name: 'Sede', address: '', offices: ['C1'] }),
+      new CreateSedeWithOffices(repo).execute({ name: 'Sede', address: '', latitude: null, longitude: null, offices: ['C1'] }),
     ).rejects.toThrow();
     expect(repo.offices).toEqual([]);
   });
@@ -86,7 +88,7 @@ describe('CreateSedeWithOffices', () => {
   it('refuses an invalid draft before calling the API', async () => {
     const repo = new FakeRepository();
     await expect(
-      new CreateSedeWithOffices(repo).execute({ name: '   ', address: 'x'.repeat(301), offices: [] }),
+      new CreateSedeWithOffices(repo).execute({ name: '   ', address: 'x'.repeat(301), latitude: null, longitude: null, offices: [] }),
     ).rejects.toMatchObject({ kind: 'validation' });
     expect(repo.created).toEqual([]);
   });
@@ -128,5 +130,25 @@ describe('office use cases', () => {
     const repo = new FakeRepository();
     await new UpdateOffice(repo).execute('o1', { active: true });
     expect(repo.updates).toEqual([{ id: 'o1', changes: { active: true } }]);
+  });
+});
+
+describe('map position rules', () => {
+  it('refuses an update that sends only one coordinate', async () => {
+    await expect(new UpdateSede(new FakeRepository()).execute('s1', { latitude: -0.2 })).rejects.toThrow(
+      /ubicacion/,
+    );
+  });
+
+  it('refuses a position outside the world range when creating', async () => {
+    await expect(
+      new CreateSedeWithOffices(new FakeRepository()).execute({
+        name: 'Sede',
+        address: '',
+        latitude: 91,
+        longitude: 0,
+        offices: [],
+      }),
+    ).rejects.toThrow(/ubicacion/);
   });
 });

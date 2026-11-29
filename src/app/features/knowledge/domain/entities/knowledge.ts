@@ -100,6 +100,33 @@ export interface ReferenceDraft {
   readonly max: number | null;
 }
 
+/** One reference range with its analyte and source, as a validator reviews it before publishing. */
+export interface ReferenceDetail {
+  readonly id: string;
+  readonly version: number;
+  readonly state: 'BORRADOR' | 'VALIDADA';
+  readonly analyteName: string;
+  readonly analyteUnit: string | null;
+  readonly sourceCode: string;
+  readonly sourceName: string;
+  readonly sourceOrganization: string | null;
+  readonly sourceUrl: string | null;
+  readonly unit: string;
+  readonly min: number | null;
+  readonly max: number | null;
+  readonly sex: string | null;
+  readonly minAgeDays: number | null;
+  readonly maxAgeDays: number | null;
+  readonly method: string | null;
+  readonly sampleType: string | null;
+  readonly context: string | null;
+  /** `yyyy-mm-dd` */
+  readonly startDate: string;
+  readonly endDate: string | null;
+  /** ISO timestamp set when a doctor validated it; null while it is a draft. */
+  readonly validatedAt: string | null;
+}
+
 /** A draft shown in the drafts screen: from the listing, or one this session just created. */
 export interface Draft {
   readonly kind: 'reference' | 'rule';

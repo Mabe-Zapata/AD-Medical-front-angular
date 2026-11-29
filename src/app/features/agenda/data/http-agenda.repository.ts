@@ -160,6 +160,26 @@ export class HttpAgendaRepository extends AgendaRepository {
     }
   }
 
+  async markSampleOutcome(appointmentId: string, asistio: boolean): Promise<void> {
+    try {
+      await firstValueFrom(
+        this.http.post<unknown>(`${this.base}/appointments/${appointmentId}/muestra`, { asistio }),
+      );
+    } catch (error) {
+      throw toAppError(error);
+    }
+  }
+
+  async markNoShow(appointmentId: string): Promise<void> {
+    try {
+      await firstValueFrom(
+        this.http.post<unknown>(`${this.base}/appointments/${appointmentId}/no-show`, null),
+      );
+    } catch (error) {
+      throw toAppError(error);
+    }
+  }
+
   async approveCancellation(
     command: ApproveCancellationCommand,
   ): Promise<CancellationApprovalResult> {
