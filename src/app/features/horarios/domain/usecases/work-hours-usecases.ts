@@ -4,7 +4,7 @@ import {
   DoctorHours,
   DoctorOption,
   GenerationResult,
-  ProposedSlot,
+  WeekProposal,
   WorkBlock,
 } from '../entities/work-hours';
 import { scheduleProblem, weekProblem } from '../policies/work-hours-policy';
@@ -65,7 +65,7 @@ export class ListConsultorios {
 export class ProposeWeek {
   constructor(private readonly repository: WorkHoursRepository) {}
 
-  execute(doctorId: string, weekStart: string): Promise<ProposedSlot[]> {
+  execute(doctorId: string, weekStart: string): Promise<WeekProposal> {
     const problem = weekProblem(weekStart);
     if (problem) throw new AppError('validation', problem);
     return this.repository.proposeWeek(doctorId, weekStart);

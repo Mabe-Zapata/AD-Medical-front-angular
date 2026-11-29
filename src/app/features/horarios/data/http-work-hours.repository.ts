@@ -10,6 +10,7 @@ import {
   DoctorOption,
   GenerationResult,
   ProposedSlot,
+  WeekProposal,
   WorkBlock,
 } from '../domain/entities/work-hours';
 import { WorkHoursRepository } from '../domain/ports/work-hours.repository';
@@ -110,17 +111,23 @@ export class HttpWorkHoursRepository extends WorkHoursRepository {
     });
   }
 
-  async proposeWeek(doctorId: string, weekStart: string): Promise<ProposedSlot[]> {
+  async proposeWeek(doctorId: string, weekStart: string): Promise<WeekProposal> {
     return this.call(async () => {
       const params = new HttpParams().set('medico_id', doctorId).set('semana', weekStart);
       const dto = await firstValueFrom(
-        this.http.get<{ items: ProposalDto[] }>(`${this.base}/admin/horarios/propuesta`, { params }),
+        this.http.get<{ items: ProposalDto[]; semana_confirmada: boolean }>(
+          `${this.base}/admin/horarios/propuesta`,
+          { params },
+        ),
       );
-      return dto.items.map((item) => ({
-        startUtc: item.inicio_utc,
-        endUtc: item.fin_utc,
-        window: item.franja,
-      }));
+      return {
+        confirmed: dto.semana_confirmada,
+        slots: dto.items.map((item) => ({
+          startUtc: item.inicio_utc,
+          endUtc: item.fin_utc,
+          window: item.franja,
+        })),
+      };
     });
   }
 

@@ -18,6 +18,12 @@ export interface DoctorHours {
   readonly currentWeekCutoff: string;
 }
 
+/** The proposal of one week, and whether the administrator already generated it. */
+export interface WeekProposal {
+  readonly slots: ProposedSlot[];
+  readonly confirmed: boolean;
+}
+
 /** One-hour appointment slot the administrator can create. `window` says who it serves. */
 export interface ProposedSlot {
   readonly startUtc: string;

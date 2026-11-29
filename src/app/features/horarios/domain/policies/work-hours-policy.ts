@@ -2,9 +2,8 @@ import { DAY_NAMES, WorkBlock } from '../entities/work-hours';
 
 /** Clinic opening hours and the rules the backend also enforces; the form checks them before sending. */
 export const CLINIC_OPENS = '08:00';
-export const CLINIC_CLOSES = '17:00';
+export const CLINIC_CLOSES = '22:00';
 export const STEP_MINUTES = 15;
-export const MAX_BLOCKS_PER_DAY = 4;
 export const MAX_WEEKS_AHEAD = 12;
 
 export function toMinutes(time: string): number {
@@ -47,8 +46,6 @@ export function blockIssues(blocks: readonly WorkBlock[]): (string | null)[] {
       ({ other }) => start < toMinutes(other.end) && toMinutes(other.start) < end,
     );
     if (overlaps) return 'Se solapa con otro bloque de este día.';
-    const before = sameDay.filter(({ position }) => position < index).length;
-    if (before >= MAX_BLOCKS_PER_DAY) return `Máximo ${MAX_BLOCKS_PER_DAY} bloques por día.`;
     return null;
   });
 }
@@ -69,9 +66,6 @@ export function scheduleProblem(blocks: readonly WorkBlock[]): string | null {
     perDay.set(block.dayOfWeek, [...(perDay.get(block.dayOfWeek) ?? []), block]);
   }
   for (const [day, dayBlocks] of perDay) {
-    if (dayBlocks.length > MAX_BLOCKS_PER_DAY) {
-      return `Cada día admite como máximo ${MAX_BLOCKS_PER_DAY} bloques.`;
-    }
     const ordered = [...dayBlocks].sort((a, b) => toMinutes(a.start) - toMinutes(b.start));
     for (let index = 1; index < ordered.length; index++) {
       if (toMinutes(ordered[index].start) < toMinutes(ordered[index - 1].end)) {

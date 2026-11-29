@@ -79,13 +79,15 @@ describe('HttpWorkHoursRepository', () => {
 
     expect(request.request.params.get('medico_id')).toBe('doc-1');
     request.flush({
-      items: [{ inicio_utc: '2026-11-30T13:00:00+00:00', fin_utc: '2026-11-30T14:00:00+00:00', franja: 'MANANA' }],
+      items: [{ inicio_utc: "2026-11-30T13:00:00+00:00", fin_utc: "2026-11-30T14:00:00+00:00", franja: "MANANA" }],
+      semana_confirmada: false,
       total: 1,
     });
 
-    expect(await pending).toEqual([
-      { startUtc: '2026-11-30T13:00:00+00:00', endUtc: '2026-11-30T14:00:00+00:00', window: 'MANANA' },
-    ]);
+    expect(await pending).toEqual({
+      confirmed: false,
+      slots: [{ startUtc: '2026-11-30T13:00:00+00:00', endUtc: '2026-11-30T14:00:00+00:00', window: 'MANANA' }],
+    });
   });
 
   it('generates a week and reports created and existing slots', async () => {
