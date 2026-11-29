@@ -46,6 +46,9 @@ import {
 import { HttpUsersRepository } from './features/users/data/http-users.repository';
 import { UsersRepository } from './features/users/domain/ports/users.repository';
 import { CreateUser, ListUsers, UpdateUser, SetUserActive } from './features/users/domain/usecases/users-usecases';
+import { HttpProfileRepository } from './features/perfil/data/http-profile.repository';
+import { ProfileRepository } from './features/perfil/domain/ports/profile.repository';
+import { ChangeOwnPassword, GetOwnProfile } from './features/perfil/domain/usecases/profile-usecases';
 import { HttpSedesRepository } from './features/sedes/data/http-sedes.repository';
 import { HttpHistoriaRepository } from './features/historia/data/http-historia.repository';
 import { HistoriaRepository } from './features/historia/domain/ports/historia.repository';
@@ -214,6 +217,10 @@ export const appProviders: Provider[] = [
   { provide: UpdateUser, useFactory: () => new UpdateUser(inject(UsersRepository)) },
   { provide: SetUserActive, useFactory: () => new SetUserActive(inject(UsersRepository)) },
 
+  // own profile: any signed-in staff member, for their own account only
+  { provide: ProfileRepository, useClass: HttpProfileRepository },
+  { provide: GetOwnProfile, useFactory: () => new GetOwnProfile(inject(ProfileRepository)) },
+  { provide: ChangeOwnPassword, useFactory: () => new ChangeOwnPassword(inject(ProfileRepository)) },
   // sedes and consultorios
   { provide: SedesRepository, useClass: HttpSedesRepository },
   { provide: AddressSearch, useClass: PhotonAddressSearch },
