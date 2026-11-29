@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import Swal from 'sweetalert2';
 
@@ -22,13 +22,16 @@ import {
   AppointmentStatus,
   canCancelAppointment,
   canMarkNoShow,
+  canMarkSampleOutcome,
   canOpenConsultation,
   DoctorCancellationCode,
   isAppointmentElapsed,
 } from '../../domain/entities/appointment';
 import { CancelDoctorAppointment } from '../../domain/usecases/cancel-appointment';
+import { SessionState } from '../../../auth/presentation/session.state';
 import { ListAgenda } from '../../domain/usecases/list-agenda';
 import { MarkNoShow } from '../../domain/usecases/mark-no-show';
+import { MarkSampleOutcome } from '../../domain/usecases/mark-sample-outcome';
 import { OpenConsultation } from '../../domain/usecases/open-consultation';
 import { APPOINTMENT_STATUS_LABELS, APPOINTMENT_STATUS_TONES } from '../labels';
 
@@ -209,7 +212,15 @@ const BRAND = '#c2410c';
                             Cancelar
                           </button>
                         }
-                        @if (!canOpenConsultation(appointment) && !canCancel(appointment) && !canMarkNoShow(appointment)) {
+                        @if (canMarkSample(appointment)) {
+                          <button class="btn btn--small btn--primary" type="button" (click)="confirmSample(appointment, true)">
+                            Asistió
+                          </button>
+                          <button class="btn btn--small" type="button" (click)="confirmSample(appointment, false)">
+                            No asistió
+                          </button>
+                        }
+                        @if (!canOpenConsultation(appointment) && !canCancel(appointment) && !canMarkNoShow(appointment) && !canMarkSample(appointment)) {
                           <span class="muted small">—</span>
                         }
                       </div>
@@ -400,6 +411,10 @@ export class AgendaPage {
   private readonly cancelDoctorAppointment = inject(CancelDoctorAppointment);
   private readonly openConsultationUsecase = inject(OpenConsultation);
   private readonly markNoShowUsecase = inject(MarkNoShow);
+  private readonly markSampleOutcomeUsecase = inject(MarkSampleOutcome);
+  private readonly session = inject(SessionState);
+  /** Laboratory staff see their own sample collections: no consultation, cancellation or no-show. */
+  protected readonly isLaboratory = computed(() => this.session.hasRole('LABORATORISTA') && !this.session.hasRole('MEDICO'));
 
   protected readonly pager = new PageState();
   protected readonly listing = signal<'loading' | 'ready' | 'failed'>('loading');
@@ -481,15 +496,48 @@ export class AgendaPage {
   }
 
   protected canOpenConsultation(appointment: AgendaAppointment): boolean {
-    return canOpenConsultation(appointment);
+    return !this.isLaboratory() && canOpenConsultation(appointment);
+  }
+
+  protected canMarkSample(appointment: AgendaAppointment): boolean {
+    return this.isLaboratory() && canMarkSampleOutcome(appointment);
   }
 
   protected canCancel(appointment: AgendaAppointment): boolean {
-    return canCancelAppointment(appointment);
+    return !this.isLaboratory() && canCancelAppointment(appointment);
   }
 
   protected canMarkNoShow(appointment: AgendaAppointment): boolean {
-    return canMarkNoShow(appointment);
+    return !this.isLaboratory() && canMarkNoShow(appointment);
+  }
+
+  /** Laboratory: attended or not, confirmed before it is recorded. Samples have no diagnosis. */
+  protected async confirmSample(target: AgendaAppointment, asistio: boolean): Promise<void> {
+    const name = target.patient?.name ?? 'El paciente';
+    const choice = await Swal.fire({
+      icon: 'question',
+      title: asistio ? '¿Asistió a la toma de muestras?' : '¿Marcar como no asistió?',
+      text: asistio
+        ? `${name} se hizo la toma de muestras.`
+        : `${name} no llegó a la toma de muestras. Esta acción no se puede deshacer.`,
+      showCancelButton: true,
+      confirmButtonText: asistio ? 'Sí, asistió' : 'Sí, no asistió',
+      cancelButtonText: 'Volver',
+      confirmButtonColor: BRAND,
+    });
+    if (!choice.isConfirmed) return;
+    try {
+      await this.markSampleOutcomeUsecase.execute(target.id, asistio);
+      await this.load();
+      await Swal.fire({
+        icon: 'success',
+        title: asistio ? 'Toma registrada' : 'Cita marcada como no asistió',
+        confirmButtonText: 'Listo',
+        confirmButtonColor: BRAND,
+      });
+    } catch (error) {
+      this.notice.set(describeError(error).message);
+    }
   }
 
   /** Irreversible: the patient did not come. Confirmed first, then the list reloads. */

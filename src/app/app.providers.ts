@@ -81,6 +81,7 @@ import { CancelDoctorAppointment } from './features/agenda/domain/usecases/cance
 import { ListAgenda } from './features/agenda/domain/usecases/list-agenda';
 import { ListCancellationCandidates } from './features/agenda/domain/usecases/list-cancellation-candidates';
 import { MarkNoShow } from './features/agenda/domain/usecases/mark-no-show';
+import { MarkSampleOutcome } from './features/agenda/domain/usecases/mark-sample-outcome';
 import { OpenConsultation } from './features/agenda/domain/usecases/open-consultation';
 import { ChangePassword } from './features/auth/domain/usecases/change-password';
 import { HttpKnowledgeRepository } from './features/knowledge/data/http-knowledge.repository';
@@ -266,5 +267,9 @@ export const appProviders: Provider[] = [
   {
     provide: MarkNoShow,
     useFactory: () => new MarkNoShow(inject(AgendaRepository)),
+  },
+  {
+    provide: MarkSampleOutcome,
+    useFactory: () => new MarkSampleOutcome(inject(AgendaRepository)),
   },
 ];
