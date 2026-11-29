@@ -40,7 +40,9 @@ import {
   UpdateOffice,
   UpdateSede,
 } from '../../domain/usecases/sedes-usecases';
+import { SedePosition, positionProblem } from '../../domain/policies/sede-position';
 import { SedeCardComponent } from '../widgets/sede-card';
+import { SedeLocationPicker } from '../widgets/sede-location-picker';
 
 type ModalKind = 'create' | 'edit' | 'office';
 
@@ -59,6 +61,7 @@ interface Notice {
     PaginatorComponent,
     PageHeaderComponent,
     SedeCardComponent,
+    SedeLocationPicker,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown)': 'onShortcut($event)' },
@@ -288,17 +291,18 @@ interface Notice {
                 </div>
                 <div class="field">
                   <label for="sede-address"><strong>Dirección</strong><span class="opt">(opcional)</span></label>
-                  <input
-                    id="sede-address"
-                    class="input"
-                    name="address"
-                    maxlength="300"
-                    autocomplete="off"
-                    placeholder="ej. Av. del Parque 480"
-                    [value]="address()"
-                    (input)="setClean($event, address)"
+                  <app-sede-location-picker
+                    inputId="sede-address"
+                    [address]="address()"
+                    [latitude]="draftLatitude()"
+                    [longitude]="draftLongitude()"
+                    (addressChange)="address.set($event)"
+                    (positionChange)="setDraftPosition($event)"
                     (keydown.enter)="moveFocus($event, 'office-input')"
                   />
+                  @if (positionError(); as err) {
+                    <span class="field-error">{{ err }}</span>
+                  }
                   @if (addressError(); as err) {
                     <span class="field-error">{{ err }}</span>
                   }
@@ -372,8 +376,17 @@ interface Notice {
               </div>
               <div class="field">
                 <label for="edit-address"><strong>Dirección</strong></label>
-                <input id="edit-address" class="input" name="editAddress" maxlength="300" autocomplete="off"
-                  [value]="editAddress()" (input)="setClean($event, editAddress)" />
+                <app-sede-location-picker
+                  inputId="edit-address"
+                  [address]="editAddress()"
+                  [latitude]="editLatitude()"
+                  [longitude]="editLongitude()"
+                  (addressChange)="editAddress.set($event)"
+                  (positionChange)="setEditPosition($event)"
+                />
+                @if (editPositionError(); as err) {
+                  <span class="field-error">{{ err }}</span>
+                }
               </div>
             </div>
             <label class="toggle">
@@ -466,6 +479,11 @@ export class SedesPage {
   // edit
   protected readonly editName = signal('');
   protected readonly editAddress = signal('');
+  // map position: both null, or both set (the picker reports them together)
+  protected readonly draftLatitude = signal<number | null>(null);
+  protected readonly draftLongitude = signal<number | null>(null);
+  protected readonly editLatitude = signal<number | null>(null);
+  protected readonly editLongitude = signal<number | null>(null);
   protected readonly editActive = signal(true);
   protected readonly editError = signal<ErrorView | null>(null);
 
@@ -573,6 +591,8 @@ export class SedesPage {
     this.open('create', null);
     this.name.set('');
     this.address.set('');
+    this.draftLatitude.set(null);
+    this.draftLongitude.set(null);
     this.officeDraft.set('');
     this.pending.set([]);
     this.submitted.set(false);
@@ -585,6 +605,8 @@ export class SedesPage {
     this.open('edit', sede);
     this.editName.set(sede.name);
     this.editAddress.set(sede.address ?? '');
+    this.editLatitude.set(sede.latitude);
+    this.editLongitude.set(sede.longitude);
     this.editActive.set(sede.active);
     this.editError.set(null);
     this.focusSoon('edit-name');
@@ -616,6 +638,33 @@ export class SedesPage {
   }
 
   // ---------- create ----------
+
+  /** The picker reports the position as one value: a pair, or null when the marker is removed. */
+  protected setDraftPosition(position: SedePosition | null): void {
+    this.draftLatitude.set(position?.latitude ?? null);
+    this.draftLongitude.set(position?.longitude ?? null);
+  }
+
+  protected setEditPosition(position: SedePosition | null): void {
+    this.editLatitude.set(position?.latitude ?? null);
+    this.editLongitude.set(position?.longitude ?? null);
+  }
+
+  protected positionError(): string | null {
+    if (!this.submitted()) return null;
+    return this.positionText(positionProblem(this.draftLatitude(), this.draftLongitude()));
+  }
+
+  protected editPositionError(): string | null {
+    return this.positionText(positionProblem(this.editLatitude(), this.editLongitude()));
+  }
+
+  private positionText(problem: 'incomplete' | 'outOfRange' | null): string | null {
+    if (problem === null) return null;
+    return problem === 'incomplete'
+      ? 'La ubicación necesita latitud y longitud. Ubícala de nuevo en el mapa.'
+      : 'La ubicación queda fuera del mapa. Ubícala de nuevo.';
+  }
 
   protected nameError(): string | null {
     if (!this.submitted()) return null;
@@ -662,7 +711,17 @@ export class SedesPage {
     // A consultorio still typed but not added counts too: add it instead of losing it.
     if (cleanText(this.officeDraft()).length > 0) this.addPending();
     this.submitted.set(true);
-    const draft = { name: this.name(), address: this.address(), offices: this.pending() };
+    const draft = {
+      name: this.name(),
+      address: this.address(),
+      offices: this.pending(),
+      latitude: this.draftLatitude(),
+      longitude: this.draftLongitude(),
+    };
+    if (positionProblem(draft.latitude, draft.longitude) !== null) {
+      this.createError.set({ message: 'Revisa la ubicación en el mapa antes de guardar.' });
+      return;
+    }
     if (hasProblems(sedeDraftProblems(draft))) {
       this.createError.set({ message: 'Revisa el nombre y la dirección antes de guardar.' });
       return;
@@ -728,6 +787,9 @@ export class SedesPage {
         ? { address: cleanText(this.editAddress()) || null }
         : {}),
       ...(this.editActive() !== sede.active ? { active: this.editActive() } : {}),
+      ...(this.editLatitude() !== sede.latitude || this.editLongitude() !== sede.longitude
+        ? { latitude: this.editLatitude(), longitude: this.editLongitude() }
+        : {}),
     };
     if (Object.keys(changes).length === 0) {
       this.closeModal();

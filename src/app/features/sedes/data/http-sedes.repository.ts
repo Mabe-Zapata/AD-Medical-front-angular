@@ -19,6 +19,8 @@ interface SedeDto {
   direccion: string | null;
   activo: boolean;
   consultorios: ConsultorioDto[];
+  latitud?: number | null;
+  longitud?: number | null;
 }
 
 /** Talks to /api/v1/admin/sedes and /api/v1/admin/consultorios and translates the Spanish fields. */
@@ -37,6 +39,10 @@ export class HttpSedesRepository extends SedesRepository {
       this.http.post<SedeDto>(`${this.base}/sedes`, {
         nombre: sede.name,
         direccion: sede.address,
+        // Sent only when placed: a backend that predates the coordinates refuses unknown fields.
+        ...(sede.latitude != null && sede.longitude != null
+          ? { latitud: sede.latitude, longitud: sede.longitude }
+          : {}),
       }),
     );
     return created.id;
@@ -78,6 +84,8 @@ function toSede(dto: SedeDto): Sede {
     address: dto.direccion,
     active: dto.activo,
     offices: dto.consultorios.map(toOffice),
+    latitude: dto.latitud ?? null,
+    longitude: dto.longitud ?? null,
   };
 }
 
@@ -91,6 +99,8 @@ function sedeBody(changes: SedeChanges): Record<string, unknown> {
     ...(changes.name !== undefined ? { nombre: changes.name } : {}),
     ...(changes.address !== undefined ? { direccion: changes.address } : {}),
     ...(changes.active !== undefined ? { activo: changes.active } : {}),
+    ...(changes.latitude !== undefined ? { latitud: changes.latitude } : {}),
+    ...(changes.longitude !== undefined ? { longitud: changes.longitude } : {}),
   };
 }
 
