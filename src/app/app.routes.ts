@@ -135,6 +135,12 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'perfil',
+        title: 'Mi perfil · Medilo',
+        loadComponent: () =>
+          import('./features/perfil/presentation/pages/perfil.page').then((m) => m.PerfilPage),
+      },
+      {
         path: 'usuarios',
         title: 'Usuarios y roles · Medilo',
         canActivate: [permissionGuard(PERMISSIONS.usersAdmin)],
