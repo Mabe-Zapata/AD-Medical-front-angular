@@ -95,6 +95,12 @@ export interface NewResult {
   readonly unit: string | null;
   readonly numericValue: number | null;
   readonly textValue: string | null;
+  /** Sample type of this analyte (for example "sangre total"); null when not answered. */
+  readonly sampleType?: string | null;
+  /** Sample context of this analyte: "AYUNO", "NO_AYUNO", or null when not answered. */
+  readonly sampleContext?: string | null;
+  /** Analytical method, free text; null when not answered. */
+  readonly method?: string | null;
 }
 
 export interface Evidence {

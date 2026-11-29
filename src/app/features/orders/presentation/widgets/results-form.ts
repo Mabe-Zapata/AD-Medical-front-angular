@@ -37,11 +37,17 @@ export interface ResultsSubmission {
   readonly results: readonly NewResult[];
 }
 
+/** Sample types the laboratory picks from; the same words the clinical references use. */
+export const SAMPLE_TYPES: readonly string[] = ['sangre total', 'plasma', 'suero'];
+
 /** One analyte row as typed, kept so an unsent form can come back exactly as it was. */
 export interface AnalyteRowDraft {
   readonly analyteId: string;
   readonly value: string;
   readonly unit: string;
+  readonly sampleType?: string;
+  readonly sampleContext?: string;
+  readonly method?: string;
 }
 
 export interface ResultsFormDraft {
@@ -136,6 +142,29 @@ export interface ResultsFormDraft {
               <input [id]="'unit-' + i" class="input" formControlName="unit" autocomplete="off" />
             </div>
           </div>
+          <div class="result-sample">
+            <div class="field">
+              <label [for]="'sample-' + i">Tipo de muestra</label>
+              <select [id]="'sample-' + i" class="input" formControlName="sampleType">
+                <option value="">Sin indicar</option>
+                @for (sample of sampleTypes; track sample) {
+                  <option [value]="sample">{{ sample }}</option>
+                }
+              </select>
+            </div>
+            <div class="field">
+              <label [for]="'context-' + i">Ayunas</label>
+              <select [id]="'context-' + i" class="input" formControlName="sampleContext">
+                <option value="">Sin indicar</option>
+                <option value="AYUNO">En ayunas</option>
+                <option value="NO_AYUNO">No estaba en ayunas</option>
+              </select>
+            </div>
+            <div class="field">
+              <label [for]="'method-' + i">Método (opcional)</label>
+              <input [id]="'method-' + i" class="input" formControlName="method" maxlength="150" autocomplete="off" />
+            </div>
+          </div>
         </article>
       }
 
@@ -217,6 +246,12 @@ export interface ResultsFormDraft {
       gap: 12px;
       align-items: start;
     }
+    .result-sample {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr 1.4fr;
+      gap: 12px;
+      align-items: start;
+    }
     .value {
       font-size: 1.125rem;
       font-weight: 700;
@@ -260,6 +295,7 @@ export class ResultsFormComponent implements OnInit {
   private readonly valueInputs = viewChildren<ElementRef<HTMLInputElement>>('valueInput');
 
   protected readonly max = MAX_RESULTS_PER_TEST;
+  protected readonly sampleTypes = SAMPLE_TYPES;
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -295,6 +331,9 @@ export class ResultsFormComponent implements OnInit {
         analyteId: row.controls.analyteId.value,
         value: row.controls.value.value,
         unit: row.controls.unit.value,
+        sampleType: row.controls.sampleType.value,
+        sampleContext: row.controls.sampleContext.value,
+        method: row.controls.method.value,
       })),
     };
   }
@@ -313,7 +352,14 @@ export class ResultsFormComponent implements OnInit {
       this.rows.clear();
       for (const saved of draft.rows) {
         const row = this.newRow();
-        row.patchValue({ analyteId: saved.analyteId, value: saved.value, unit: saved.unit });
+        row.patchValue({
+          analyteId: saved.analyteId,
+          value: saved.value,
+          unit: saved.unit,
+          sampleType: saved.sampleType ?? '',
+          sampleContext: saved.sampleContext ?? '',
+          method: saved.method ?? '',
+        });
         this.rows.push(row);
       }
       this.restored.set(true);
@@ -407,7 +453,13 @@ export class ResultsFormComponent implements OnInit {
     for (const row of this.rows.controls) {
       const match = saved.get(row.controls.analyteId.value);
       if (!match) continue;
-      row.patchValue({ value: match.value, unit: match.unit });
+      row.patchValue({
+        value: match.value,
+        unit: match.unit,
+        sampleType: match.sampleType ?? '',
+        sampleContext: match.sampleContext ?? '',
+        method: match.method ?? '',
+      });
       restored = true;
     }
     this.restored.set(restored);
@@ -458,6 +510,9 @@ export class ResultsFormComponent implements OnInit {
         unit: row.controls.unit.value.trim() || null,
         numericValue: numeric ? Number(raw.replace(',', '.')) : null,
         textValue: numeric ? null : raw,
+        sampleType: row.controls.sampleType.value || null,
+        sampleContext: row.controls.sampleContext.value || null,
+        method: row.controls.method.value.trim() || null,
       };
     });
     return { detailId: this.form.controls.detailId.value, results };
@@ -473,6 +528,9 @@ export class ResultsFormComponent implements OnInit {
       analyteId: ['', [Validators.required]],
       value: ['', [Validators.required, this.valueMatchesType()]],
       unit: [''],
+      sampleType: [''],
+      sampleContext: [''],
+      method: [''],
     });
     sanitizeOnType(group.controls.value, sanitizeResultValue, this.destroyRef);
     sanitizeOnType(group.controls.unit, sanitizeUnit, this.destroyRef);

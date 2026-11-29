@@ -93,3 +93,51 @@ describe('ResultsFormComponent navigation and state', () => {
   });
 });
 
+describe('ResultsFormComponent sample context per analyte', () => {
+  async function mountOneAnalyte() {
+    const fixture = TestBed.createComponent(ResultsFormComponent);
+    fixture.componentRef.setInput('tests', [{ detailId: DETAIL, testTypeId: TEST, status: 'PENDIENTE', name: 'Hemograma' }]);
+    fixture.componentRef.setInput('analytes', [HB]);
+    fixture.componentRef.setInput('testAnalytes', [
+      { id: HB.id, name: HB.name, unit: 'g/dL', valueType: 'NUMERICO', mandatory: true },
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  function choose(el: HTMLElement, selector: string, value: string) {
+    const field = el.querySelector<HTMLSelectElement | HTMLInputElement>(selector)!;
+    field.value = value;
+    field.dispatchEvent(new Event(field instanceof HTMLSelectElement ? 'change' : 'input'));
+  }
+
+  it('sends the sample type, the fasting context and the method with each analyte result', async () => {
+    const fixture = await mountOneAnalyte();
+    const el = fixture.nativeElement as HTMLElement;
+    choose(el, '#value-0', '13,5');
+    choose(el, '#sample-0', 'sangre total');
+    choose(el, '#context-0', 'AYUNO');
+    choose(el, '#method-0', 'Analizador X');
+
+    const section = fixture.componentInstance.collect();
+
+    expect(section).toMatchObject({
+      results: [{ sampleType: 'sangre total', sampleContext: 'AYUNO', method: 'Analizador X' }],
+    });
+  });
+
+  it('keeps an unanswered sample context as null, so the classifier does not guess', async () => {
+    const fixture = await mountOneAnalyte();
+    const el = fixture.nativeElement as HTMLElement;
+    choose(el, '#value-0', '13,5');
+
+    const section = fixture.componentInstance.collect();
+
+    expect(section).toMatchObject({
+      results: [{ sampleType: null, sampleContext: null, method: null }],
+    });
+  });
+});
+
