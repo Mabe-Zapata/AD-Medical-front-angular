@@ -20,11 +20,13 @@ import { SedePosition, roundCoordinate } from '../../domain/policies/sede-positi
 
 const QUITO: SedePosition = { latitude: -0.2201, longitude: -78.5123 };
 const DEBOUNCE_MS = 350;
+const MIN_QUERY = 3;
 
 /**
- * Address field with a search and a map. The person types a street, picks a result, and the marker
- * lands on it; the marker can be dragged or placed with a click for a more exact spot. The address
- * text and the position are reported separately, so the form decides what to save.
+ * Address field with a suggestions list and a map. The person types a street; the first results appear
+ * in a datalist, and picking one places the marker. The marker can be dragged or set with a click for a
+ * more exact spot. The address text and the position are reported separately, so the form decides what
+ * to save.
  */
 @Component({
   selector: 'app-sede-location-picker',
@@ -33,40 +35,6 @@ const DEBOUNCE_MS = 350;
     :host {
       display: grid;
       gap: 8px;
-    }
-    .search {
-      position: relative;
-    }
-    .results {
-      position: absolute;
-      z-index: 20;
-      inset-inline: 0;
-      top: calc(100% + 4px);
-      margin: 0;
-      padding: 4px;
-      list-style: none;
-      border: 1px solid var(--border, #dbe3f0);
-      border-radius: 10px;
-      background: var(--surface, #ffffff);
-      box-shadow: 0 8px 24px rgb(15 23 42 / 14%);
-      max-height: 240px;
-      overflow: auto;
-    }
-    .results button {
-      width: 100%;
-      text-align: start;
-      border: 0;
-      background: none;
-      padding: 8px 10px;
-      border-radius: 8px;
-      font: inherit;
-      cursor: pointer;
-    }
-    .results button:hover,
-    .results button:focus-visible {
-      background: var(--surface-subtle, #f1f5f9);
-      outline: 2px solid var(--blue, #2563eb);
-      outline-offset: -2px;
     }
     .hint {
       margin: 0;
@@ -88,41 +56,32 @@ const DEBOUNCE_MS = 350;
     }
   `,
   template: `
-    <div class="search">
-      <input
-        class="input"
-        type="text"
-        role="combobox"
-        autocomplete="off"
-        maxlength="300"
-        placeholder="ej. Av. del Parque 480"
-        [attr.id]="inputId()"
-        [attr.name]="inputId()"
-        aria-autocomplete="list"
-        [attr.aria-expanded]="open()"
-        aria-controls="sede-address-results"
-        [value]="address()"
-        (input)="onType($event)"
-        (keydown.escape)="close()"
-      />
-      @if (open()) {
-        <ul id="sede-address-results" class="results" role="listbox" aria-label="Resultados de direcciones">
-          @for (suggestion of suggestions(); track suggestion.label + suggestion.latitude) {
-            <li role="option" [attr.aria-selected]="false">
-              <button type="button" (click)="choose(suggestion)">{{ suggestion.label }}</button>
-            </li>
-          } @empty {
-            <li class="hint" role="status">
-              @if (searchFailed()) {
-                No pudimos buscar direcciones. Escribe la dirección y ubícala en el mapa.
-              } @else {
-                No encontramos esa dirección. Prueba con otra calle o ubícala en el mapa.
-              }
-            </li>
-          }
-        </ul>
+    <input
+      class="input"
+      type="text"
+      autocomplete="off"
+      maxlength="300"
+      placeholder="ej. Av. del Parque 480"
+      list="sede-address-options"
+      [attr.id]="inputId()"
+      [attr.name]="inputId()"
+      [value]="address()"
+      (input)="onType($event)"
+    />
+    <datalist id="sede-address-options">
+      @for (suggestion of suggestions(); track suggestion.label + suggestion.latitude) {
+        <option [value]="suggestion.label"></option>
       }
-    </div>
+    </datalist>
+    @if (searchFailed()) {
+      <p class="hint" role="status">
+        No pudimos buscar direcciones. Escribe la dirección y ubícala en el mapa.
+      </p>
+    } @else if (searched() && suggestions().length === 0) {
+      <p class="hint" role="status">
+        No encontramos esa dirección. Prueba con otra calle o ubícala en el mapa.
+      </p>
+    }
     <div class="row">
       <p class="hint" aria-live="polite">
         @if (latitude() !== null && longitude() !== null) {
@@ -147,8 +106,9 @@ export class SedeLocationPicker {
   readonly addressChange = output<string>();
   readonly positionChange = output<SedePosition | null>();
 
+  /** The first results of the last search, offered in the datalist. */
   protected readonly suggestions = signal<AddressSuggestion[]>([]);
-  protected readonly open = signal(false);
+  protected readonly searched = signal(false);
   protected readonly searchFailed = signal(false);
 
   private readonly mapHost = viewChild<ElementRef<HTMLElement>>('mapHost');
@@ -182,8 +142,14 @@ export class SedeLocationPicker {
     this.addressChange.emit(value);
     clearTimeout(this.timer);
     this.controller?.abort();
-    if (value.trim().length < 3) {
-      this.close();
+    // Picking a datalist option sends its exact label: that label is one of the suggestions.
+    const picked = this.suggestions().find((suggestion) => suggestion.label === value);
+    if (picked) {
+      this.choose(picked);
+      return;
+    }
+    if (value.trim().length < MIN_QUERY) {
+      this.reset();
       return;
     }
     this.timer = setTimeout(() => void this.runSearch(value), DEBOUNCE_MS);
@@ -195,16 +161,16 @@ export class SedeLocationPicker {
       latitude: roundCoordinate(suggestion.latitude),
       longitude: roundCoordinate(suggestion.longitude),
     });
-    this.close();
+    this.reset();
   }
 
   protected clear(): void {
     this.positionChange.emit(null);
   }
 
-  protected close(): void {
-    this.open.set(false);
+  private reset(): void {
     this.suggestions.set([]);
+    this.searched.set(false);
     this.searchFailed.set(false);
   }
 
@@ -212,14 +178,14 @@ export class SedeLocationPicker {
     this.controller = new AbortController();
     try {
       const results = await this.search.search(query, this.controller.signal);
-      this.suggestions.set(results);
+      this.suggestions.set(results.slice(0, 5));
       this.searchFailed.set(false);
     } catch (error) {
       if ((error as Error).name === 'AbortError') return;
       this.suggestions.set([]);
       this.searchFailed.set(true);
     }
-    this.open.set(true);
+    this.searched.set(true);
   }
 
   private createMap(): void {
@@ -240,6 +206,9 @@ export class SedeLocationPicker {
       });
     });
     this.showPosition(this.latitude(), this.longitude());
+    // The map is drawn inside a modal that may still be animating: recompute its size once it is in place,
+    // or clicks land on the wrong spot and the tiles stay blank.
+    setTimeout(() => this.map?.invalidateSize(), 0);
   }
 
   private showPosition(latitude: number | null, longitude: number | null): void {

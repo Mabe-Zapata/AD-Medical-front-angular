@@ -40,6 +40,19 @@ describe('SedeLocationPicker', () => {
     expect(positions).toEqual([{ latitude: -0.220123, longitude: -78.5123 }]);
   });
 
+  it('places the sede when the typed address is exactly one of the suggested options', () => {
+    const picker = fixture.componentInstance as unknown as {
+      suggestions: { set: (value: unknown) => void };
+      onType: (event: Event) => void;
+    };
+    picker.suggestions.set([{ label: 'Av. Amazonas, Quito', latitude: -0.18, longitude: -78.48 }]);
+
+    picker.onType({ target: { value: 'Av. Amazonas, Quito' } } as unknown as Event);
+
+    expect(addresses).toEqual(['Av. Amazonas, Quito', 'Av. Amazonas, Quito']);
+    expect(positions).toEqual([{ latitude: -0.18, longitude: -78.48 }]);
+  });
+
   it('removes the position without changing the address text', () => {
     const picker = fixture.componentInstance as unknown as { clear: () => void };
 
