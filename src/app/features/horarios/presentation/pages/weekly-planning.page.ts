@@ -37,6 +37,13 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
   imports: [FormsModule, BannerComponent, PageHeaderComponent, PaginatorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
+    .slot-check {
+      accent-color: var(--primary, #ea580c);
+      cursor: pointer;
+      height: 16px;
+      margin: 0;
+      width: 16px;
+    }
     .grid-form {
       display: grid;
       gap: 14px;
@@ -184,12 +191,17 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
           } @else {
             <p class="muted small">
               {{ slots.length }} horarios de una hora: {{ countOf('MANANA') }} de toma de muestras y
-              {{ countOf('TARDE') }} de consultas.
+              {{ countOf('TARDE') }} de consultas. Seleccionados: {{ selectedCount() }}.
             </p>
+            <div class="row">
+              <button type="button" class="btn btn--small btn--ghost" (click)="selectAll(true)">Seleccionar todos</button>
+              <button type="button" class="btn btn--small btn--ghost" (click)="selectAll(false)">Quitar todos</button>
+            </div>
             <div class="table-wrap">
               <table class="table">
                 <thead>
                   <tr>
+                    <th scope="col" aria-label="Crear"></th>
                     <th scope="col">Día</th>
                     <th scope="col">Hora</th>
                     <th scope="col">Atiende</th>
@@ -198,6 +210,15 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
                 <tbody>
                   @for (slot of pagedSlots(); track slot.startUtc) {
                     <tr>
+                      <td>
+                        <input
+                          type="checkbox"
+                          class="slot-check"
+                          [attr.aria-label]="'Crear ' + dayOf(slot.startUtc) + ' ' + timeOf(slot)"
+                          [checked]="isSelected(slot)"
+                          (change)="toggle(slot)"
+                        />
+                      </td>
                       <td>{{ dayOf(slot.startUtc) }}</td>
                       <td>{{ timeOf(slot) }}</td>
                       <td>{{ windowName(slot.window) }}</td>
@@ -230,13 +251,13 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
           }
           @if (!confirming()) {
             <div class="row">
-              <button type="button" class="btn btn--primary" (click)="confirming.set(true)" [disabled]="!consultorioId() || generating()">
+              <button type="button" class="btn btn--primary" (click)="confirming.set(true)" [disabled]="!consultorioId() || generating() || selectedCount() === 0">
                 Generar semana
               </button>
             </div>
           } @else {
             <app-banner tone="warning">
-              Se crearán los horarios de la propuesta en {{ consultorioLabel() }}. Los horarios que ya existen no se duplican.
+              Se crearán {{ selectedCount() }} horarios en {{ consultorioLabel() }}. Los horarios que ya existen no se duplican.
             </app-banner>
             <div class="row">
               <button type="button" class="btn btn--primary" (click)="generate()" [disabled]="generating()">
@@ -275,6 +296,9 @@ export class WeeklyPlanningPage {
   protected readonly previewing = signal(false);
   protected readonly previewError = signal<string | null>(null);
   protected readonly proposal = signal<ProposedSlot[] | null>(null);
+  /** UTC starts of the proposed slots the administrator keeps; all of them by default. */
+  protected readonly selected = signal<ReadonlySet<string>>(new Set());
+  protected readonly selectedCount = computed(() => this.selected().size);
 
   protected readonly confirming = signal(false);
   protected readonly generating = signal(false);
@@ -327,7 +351,9 @@ export class WeeklyPlanningPage {
     this.result.set(null);
     this.confirming.set(false);
     try {
-      this.proposal.set(await this.proposeWeek.execute(this.doctorId(), this.week()));
+      const slots = await this.proposeWeek.execute(this.doctorId(), this.week());
+      this.proposal.set(slots);
+      this.selected.set(new Set(slots.map((slot) => slot.startUtc)));
       this.pager.page.set(0);
     } catch (error) {
       this.proposal.set(null);
@@ -341,13 +367,44 @@ export class WeeklyPlanningPage {
     this.generating.set(true);
     this.generateError.set(null);
     try {
-      this.result.set(await this.generateWeek.execute(this.doctorId(), this.consultorioId(), this.week()));
+      this.result.set(
+        await this.generateWeek.execute(
+          this.doctorId(),
+          this.consultorioId(),
+          this.week(),
+          this.selectedStarts(),
+        ),
+      );
       this.confirming.set(false);
     } catch (error) {
       this.generateError.set(describeError(error).message);
     } finally {
       this.generating.set(false);
     }
+  }
+
+  protected isSelected(slot: ProposedSlot): boolean {
+    return this.selected().has(slot.startUtc);
+  }
+
+  protected toggle(slot: ProposedSlot): void {
+    this.selected.update((set) => {
+      const next = new Set(set);
+      if (next.has(slot.startUtc)) next.delete(slot.startUtc);
+      else next.add(slot.startUtc);
+      return next;
+    });
+  }
+
+  protected selectAll(on: boolean): void {
+    this.selected.set(on ? new Set((this.proposal() ?? []).map((slot) => slot.startUtc)) : new Set());
+  }
+
+  /** The proposed starts the administrator kept, in proposal order. */
+  private selectedStarts(): string[] {
+    return (this.proposal() ?? [])
+      .map((slot) => slot.startUtc)
+      .filter((start) => this.selected().has(start));
   }
 
   protected countOf(window: ProposedSlot['window']): number {

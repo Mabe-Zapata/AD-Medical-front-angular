@@ -13,15 +13,19 @@ export abstract class WorkHoursRepository {
   abstract getMyHours(): Promise<DoctorHours>;
   /** Replaces the doctor's whole weekly schedule, from next week on. */
   abstract saveMyHours(blocks: readonly WorkBlock[]): Promise<DoctorHours>;
+  /** Changes the hours of the week in progress; hours starting before the cutoff stay as they are. */
+  abstract saveCurrentWeekHours(blocks: readonly WorkBlock[]): Promise<DoctorHours>;
   abstract listDoctors(): Promise<DoctorOption[]>;
   /** What a doctor declared, for the administrator to plan from. */
   abstract getDoctorHours(doctorId: string): Promise<DoctorHours>;
   abstract listConsultorios(): Promise<Consultorio[]>;
   /** The slots a week would create. Writes nothing. */
   abstract proposeWeek(doctorId: string, weekStart: string): Promise<ProposedSlot[]>;
+  /** Creates the proposed slots of the week; `startsUtc` keeps only the selected ones. */
   abstract generateWeek(
     doctorId: string,
     consultorioId: string,
     weekStart: string,
+    startsUtc?: readonly string[],
   ): Promise<GenerationResult>;
 }

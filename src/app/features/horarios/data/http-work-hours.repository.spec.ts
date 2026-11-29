@@ -35,12 +35,14 @@ describe('HttpWorkHoursRepository', () => {
       actual: [{ dia_semana: 0, inicio: '08:00', fin: '10:00' }],
       proximo: [{ dia_semana: 0, inicio: '14:00', fin: '16:00' }],
       proximo_confirmado: true,
+      corte_semana_actual: '2026-11-25T17:30:00+00:00',
     });
 
     const hours = await pending;
 
     expect(hours.effectiveFrom).toBe('2026-11-30');
     expect(hours.nextConfirmed).toBe(true);
+    expect(hours.currentWeekCutoff).toBe('2026-11-25T17:30:00+00:00');
     expect(hours.current).toEqual([{ dayOfWeek: 0, start: '08:00', end: '10:00' }]);
     expect(hours.next).toEqual([{ dayOfWeek: 0, start: '14:00', end: '16:00' }]);
   });
@@ -51,6 +53,21 @@ describe('HttpWorkHoursRepository', () => {
 
     expect(request.request.body).toEqual({ bloques: [{ dia_semana: 2, inicio: '12:00', fin: '13:00' }] });
     request.flush({ vigente_desde: '2026-11-30', actual: [], proximo: [], proximo_confirmado: false });
+    await pending;
+  });
+
+  it('saves the week in progress through its own endpoint', async () => {
+    const pending = repository.saveCurrentWeekHours([{ dayOfWeek: 2, start: '15:00', end: '16:00' }]);
+    const request = http.expectOne({ method: 'PUT', url: `${BASE}/me/horario-trabajo/semana-actual` });
+
+    expect(request.request.body).toEqual({ bloques: [{ dia_semana: 2, inicio: '15:00', fin: '16:00' }] });
+    request.flush({
+      vigente_desde: '2026-11-25',
+      actual: [{ dia_semana: 2, inicio: '15:00', fin: '16:00' }],
+      proximo: [],
+      proximo_confirmado: false,
+      corte_semana_actual: '2026-11-25T17:30:00+00:00',
+    });
     await pending;
   });
 
@@ -83,5 +100,19 @@ describe('HttpWorkHoursRepository', () => {
     request.flush({ creados: 12, existentes: 3 });
 
     expect(await pending).toEqual({ created: 12, existing: 3 });
+  });
+
+  it('creates only the selected starts when the administrator kept some of them', async () => {
+    const pending = repository.generateWeek('doc-1', 'off-1', '2026-11-30', ['2026-11-30T14:00:00.000Z']);
+    const request = http.expectOne({ method: 'POST', url: `${BASE}/admin/horarios/generar` });
+
+    expect(request.request.body).toEqual({
+      medico_id: 'doc-1',
+      consultorio_id: 'off-1',
+      semana: '2026-11-30',
+      horarios: ['2026-11-30T14:00:00.000Z'],
+    });
+    request.flush({ creados: 1, existentes: 0 });
+    await pending;
   });
 });

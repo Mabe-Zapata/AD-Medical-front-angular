@@ -28,6 +28,16 @@ export class SaveMyWorkHours {
   }
 }
 
+export class SaveCurrentWeekHours {
+  constructor(private readonly repository: WorkHoursRepository) {}
+
+  execute(blocks: readonly WorkBlock[]): Promise<DoctorHours> {
+    const problem = scheduleProblem(blocks);
+    if (problem) throw new AppError('validation', problem);
+    return this.repository.saveCurrentWeekHours(blocks);
+  }
+}
+
 export class ListDoctors {
   constructor(private readonly repository: WorkHoursRepository) {}
 
@@ -65,9 +75,17 @@ export class ProposeWeek {
 export class GenerateWeek {
   constructor(private readonly repository: WorkHoursRepository) {}
 
-  execute(doctorId: string, consultorioId: string, weekStart: string): Promise<GenerationResult> {
+  execute(
+    doctorId: string,
+    consultorioId: string,
+    weekStart: string,
+    startsUtc?: readonly string[],
+  ): Promise<GenerationResult> {
     const problem = weekProblem(weekStart);
     if (problem) throw new AppError('validation', problem);
-    return this.repository.generateWeek(doctorId, consultorioId, weekStart);
+    if (startsUtc && startsUtc.length === 0) {
+      throw new AppError('validation', 'Selecciona al menos un horario para crear.');
+    }
+    return this.repository.generateWeek(doctorId, consultorioId, weekStart, startsUtc);
   }
 }
