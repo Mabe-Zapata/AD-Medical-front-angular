@@ -5,6 +5,7 @@ import { formatBranchDate, formatBranchTimeRange } from '../../../../core/time/b
 import { describeError } from '../../../../shared/presentation/error-message';
 import { BannerComponent } from '../../../../shared/presentation/atoms/banner';
 import { Crumb } from '../../../../shared/presentation/molecules/breadcrumbs';
+import { OptionCombobox } from '../../../../shared/presentation/molecules/option-combobox';
 import { PaginatorComponent } from '../../../../shared/presentation/molecules/paginator';
 import { PageHeaderComponent } from '../../../../shared/presentation/organisms/page-header';
 import { PageState } from '../../../../shared/presentation/pagination';
@@ -45,7 +46,7 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
 /** Container: the administrator plans one week of one-hour slots from each doctor's hours. */
 @Component({
   selector: 'app-weekly-planning-page',
-  imports: [FormsModule, BannerComponent, PageHeaderComponent, PaginatorComponent],
+  imports: [FormsModule, BannerComponent, PageHeaderComponent, PaginatorComponent, OptionCombobox],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .slot-check {
@@ -150,22 +151,24 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
           @if (mode() === 'medico') {
             <label>
               Médico
-              <select class="input" [ngModel]="doctorId()" (ngModelChange)="chooseDoctor($event)">
-                <option value="">Elige un médico</option>
-                @for (doctor of doctors(); track doctor.id) {
-                  <option [value]="doctor.id">{{ doctor.name }}</option>
-                }
-              </select>
+              <app-option-combobox
+                id="planning-doctor"
+                placeholder="Escribe el nombre del médico"
+                [options]="doctorOptions()"
+                [value]="doctorId()"
+                (valueChange)="chooseDoctor($event)"
+              />
             </label>
           } @else {
             <label>
               Responsable de la toma de muestras de la semana
-              <select class="input" [ngModel]="laboratoristId()" (ngModelChange)="chooseLaboratorist($event)">
-                <option value="">Elige un laboratorista</option>
-                @for (person of laboratorists(); track person.id) {
-                  <option [value]="person.id">{{ person.name }}</option>
-                }
-              </select>
+              <app-option-combobox
+                id="planning-laboratorist"
+                placeholder="Escribe el nombre del laboratorista"
+                [options]="laboratoristOptions()"
+                [value]="laboratoristId()"
+                (valueChange)="chooseLaboratorist($event)"
+              />
             </label>
           }
           <label>
@@ -174,12 +177,13 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
           </label>
           <label>
             Consultorio
-            <select class="input" [ngModel]="consultorioId()" (ngModelChange)="consultorioId.set($event)">
-              <option value="">Elige un consultorio</option>
-              @for (office of offices(); track office.id) {
-                <option [value]="office.id">{{ office.office }} · {{ office.name }}</option>
-              }
-            </select>
+            <app-option-combobox
+              id="planning-office"
+              placeholder="Escribe el consultorio o la sucursal"
+              [options]="officeOptions()"
+              [value]="consultorioId()"
+              (valueChange)="consultorioId.set($event)"
+            />
           </label>
         </div>
         @if (weekIssue(); as text) {
@@ -365,6 +369,13 @@ export class WeeklyPlanningPage {
   private readonly generateLaboratoryWeek = inject(GenerateLaboratoryWeek);
 
   protected readonly doctors = signal<DoctorOption[]>([]);
+  protected readonly doctorOptions = computed(() => this.doctors().map((doctor) => ({ value: doctor.id, label: doctor.name })));
+  protected readonly laboratoristOptions = computed(() =>
+    this.laboratorists().map((person) => ({ value: person.id, label: person.name })),
+  );
+  protected readonly officeOptions = computed(() =>
+    this.offices().map((office) => ({ value: office.id, label: `${office.office} · ${office.name}` })),
+  );
   protected readonly offices = signal<Consultorio[]>([]);
   protected readonly listError = signal<string | null>(null);
 

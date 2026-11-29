@@ -57,14 +57,14 @@ const UUID_PATTERN =
         </div>
         <div class="field">
           <label for="ref-start">Vigente desde</label>
-          <input id="ref-start" class="input" type="date" formControlName="startDate" />
+          <input id="ref-start" class="input" type="date" [max]="form.controls.endDate.value || null" formControlName="startDate" />
           @if (form.controls.startDate.touched && form.controls.startDate.invalid) {
             <span class="field-error">La fecha de inicio es obligatoria.</span>
           }
         </div>
         <div class="field">
           <label for="ref-end">Vigente hasta (opcional)</label>
-          <input id="ref-end" class="input" type="date" formControlName="endDate" />
+          <input id="ref-end" class="input" type="date" [min]="form.controls.startDate.value || null" formControlName="endDate" />
         </div>
         <div class="field">
           <label for="ref-sex">Sexo (opcional)</label>
