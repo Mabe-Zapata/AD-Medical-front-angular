@@ -37,6 +37,9 @@ import { APPOINTMENT_STATUS_LABELS, APPOINTMENT_STATUS_TONES } from '../labels';
 
 export type StatusFilterOption = AppointmentStatus | 'TODOS';
 
+// Stable blocker codes the backend joins into a 409 detail when a doctor needs admin approval.
+const APPROVAL_BLOCKER_CODES = ['LIMITE_CANCELACION_MEDICO', 'CANCELACION_MEDICO_FUERA_DE_PLAZO'];
+
 /** Max chars for the consultation notes field (informational only — backend has no note body). */
 export const CONSULTATION_NOTES_MAX = 500;
 
@@ -794,7 +797,14 @@ export class AgendaPage {
       await this.load();
     } catch (error: any) {
       if (error?.status === 409 || error?.kind === 'conflict') {
-        this.cancelError.set('Necesita la aprobación del administrador');
+        // The backend sends the blocking reasons as the problem detail (comma-separated);
+        // any other 409 means the appointment can no longer be cancelled at all.
+        const needsApproval = APPROVAL_BLOCKER_CODES.some((code) => String(error?.message ?? '').includes(code));
+        this.cancelError.set(
+          needsApproval
+            ? 'Necesita la aprobación del administrador'
+            : 'La cita ya no puede cancelarse. La agenda se actualizó con su estado actual.',
+        );
         // Criterion: 409 reloads the agenda so the appointment is never in an uncertain state
         await this.load();
       } else if (error?.status === 422 || error?.kind === 'validation') {
