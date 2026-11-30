@@ -580,6 +580,35 @@ describe('AgendaPage', () => {
       expect(fakeListAgenda.calls.length).toBeGreaterThan(initialLoadCalls);
     });
 
+    it('does not ask for admin approval when the backend refuses a non-cancellable appointment', async () => {
+      await createComponent();
+
+      fakeCancelAppointment.errorToThrow = new AppError('conflict', 'The appointment can no longer be cancelled', undefined, 409);
+
+      const cancelBtn = el.querySelector('tbody tr button.btn--danger') as HTMLButtonElement;
+      cancelBtn.click();
+      fixture.detectChanges();
+
+      const textarea = el.querySelector('app-modal textarea') as HTMLTextAreaElement;
+      textarea.value = 'Cita ya completada por error de captura';
+      textarea.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+
+      const initialLoadCalls = fakeListAgenda.calls.length;
+
+      const submitBtn = el.querySelector('app-modal button[type="submit"]') as HTMLButtonElement;
+      submitBtn.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      // Scope to the error banner: the modal's static bullets already mention admin approval.
+      const bannerText = el.querySelector('app-modal app-banner')?.textContent ?? '';
+      expect(bannerText).toContain('ya no puede cancelarse');
+      expect(bannerText).not.toContain('aprobación del administrador');
+      expect(fakeListAgenda.calls.length).toBeGreaterThan(initialLoadCalls);
+    });
+
     it('strips emojis from the reason so only the clean text is submitted', async () => {
       await createComponent();
 
