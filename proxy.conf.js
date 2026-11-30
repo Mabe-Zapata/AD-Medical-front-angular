@@ -33,4 +33,10 @@ module.exports = {
     changeOrigin: true,
     logLevel: 'warn',
   },
+  '/health': {
+    target,
+    secure: false,
+    changeOrigin: true,
+    logLevel: 'warn',
+  },
 };
