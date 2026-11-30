@@ -96,6 +96,7 @@ import {
   GetDoctorWorkHours,
   GetMyWorkHours,
   ListConsultorios,
+  ListContingencySchedules,
   ListDoctors,
   ListLaboratorists,
   ProposeLaboratoryWeek,
@@ -211,6 +212,10 @@ export const appProviders: (Provider | EnvironmentProviders)[] = [
     useFactory: () => new SaveCurrentWeekHours(inject(WorkHoursRepository)),
   },
   { provide: ListDoctors, useFactory: () => new ListDoctors(inject(WorkHoursRepository)) },
+  {
+    provide: ListContingencySchedules,
+    useFactory: () => new ListContingencySchedules(inject(WorkHoursRepository)),
+  },
   { provide: GetDoctorWorkHours, useFactory: () => new GetDoctorWorkHours(inject(WorkHoursRepository)) },
   { provide: ListConsultorios, useFactory: () => new ListConsultorios(inject(WorkHoursRepository)) },
   { provide: ListLaboratorists, useFactory: () => new ListLaboratorists(inject(WorkHoursRepository)) },

@@ -9,7 +9,7 @@ import {
   WorkBlock,
 } from '../entities/work-hours';
 import { scheduleProblem, weekProblem } from '../policies/work-hours-policy';
-import { WorkHoursRepository } from '../ports/work-hours.repository';
+import { ContingencyDoctorHours, WorkHoursRepository } from '../ports/work-hours.repository';
 
 export class GetMyWorkHours {
   constructor(private readonly repository: WorkHoursRepository) {}
@@ -80,6 +80,14 @@ export class ListDoctors {
 
   execute(): Promise<DoctorOption[]> {
     return this.repository.listDoctors();
+  }
+}
+
+export class ListContingencySchedules {
+  constructor(private readonly repository: WorkHoursRepository) {}
+
+  execute(): Promise<ContingencyDoctorHours[]> {
+    return this.repository.listContingencySchedules();
   }
 }
 
