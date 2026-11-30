@@ -14,7 +14,7 @@ import {
   WeekProposal,
   WorkBlock,
 } from '../domain/entities/work-hours';
-import { WorkHoursRepository } from '../domain/ports/work-hours.repository';
+import { ContingencyDoctorHours, WorkHoursRepository } from '../domain/ports/work-hours.repository';
 
 interface BlockDto {
   dia_semana: number;
@@ -28,6 +28,15 @@ interface HoursDto {
   proximo: BlockDto[];
   proximo_confirmado: boolean;
   corte_semana_actual: string;
+}
+
+/** One doctor's week in force today, from GET /contingencia/horarios-medicos. */
+interface ContingencyDoctorDto {
+  medico_id: string;
+  nombre: string;
+  apellido: string;
+  vigente_desde: string;
+  bloques: BlockDto[];
 }
 
 interface ProposalDto {
@@ -145,6 +154,18 @@ export class HttpWorkHoursRepository extends WorkHoursRepository {
     return this.call(async () => {
       const dto = await this.get<{ items: { id: string; nombre: string }[] }>('/doctors');
       return dto.items.map((item) => ({ id: item.id, name: item.nombre }));
+    });
+  }
+
+  async listContingencySchedules(): Promise<ContingencyDoctorHours[]> {
+    return this.call(async () => {
+      const dto = await this.get<{ medicos: ContingencyDoctorDto[] }>('/contingencia/horarios-medicos');
+      return dto.medicos.map((item) => ({
+        doctorId: item.medico_id,
+        name: `${item.nombre} ${item.apellido}`,
+        effectiveFrom: item.vigente_desde,
+        blocks: item.bloques.map(toBlock),
+      }));
     });
   }
 

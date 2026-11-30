@@ -117,4 +117,31 @@ describe('HttpWorkHoursRepository', () => {
     request.flush({ creados: 1, existentes: 0 });
     await pending;
   });
+
+  it('reads the doctors work blocks in force today with one GET to the contingency endpoint', async () => {
+    const pending = repository.listContingencySchedules();
+    const request = http.expectOne(`${BASE}/contingencia/horarios-medicos`);
+    expect(request.request.method).toBe('GET');
+    request.flush({
+      fuente: 'replica',
+      medicos: [
+        {
+          medico_id: 'doc-1',
+          nombre: 'Ana',
+          apellido: 'Pérez',
+          vigente_desde: '2026-11-30',
+          bloques: [{ dia_semana: 0, inicio: '08:00', fin: '10:00' }],
+        },
+      ],
+    });
+
+    expect(await pending).toEqual([
+      {
+        doctorId: 'doc-1',
+        name: 'Ana Pérez',
+        effectiveFrom: '2026-11-30',
+        blocks: [{ dayOfWeek: 0, start: '08:00', end: '10:00' }],
+      },
+    ]);
+  });
 });
