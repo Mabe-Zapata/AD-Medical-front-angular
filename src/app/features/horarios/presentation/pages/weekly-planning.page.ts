@@ -74,6 +74,11 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
       gap: 14px;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     }
+    /* Fields start at the same top edge even when their helper texts differ in height. */
+    .grid-2 {
+      align-items: start;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    }
     .grid-2 label {
       display: grid;
       gap: 6px;
@@ -652,6 +657,8 @@ export class WeeklyPlanningPage {
   }
 
   protected windowName(window: ProposedSlot['window']): string {
+    // A doctor's morning slots are consultations; only the laboratory plans sample collection.
+    if (window === 'MANANA' && this.mode() === 'medico') return 'Consultas (mañana)';
     return WINDOW_NAMES[window];
   }
 
