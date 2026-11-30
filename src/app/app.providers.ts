@@ -2,6 +2,7 @@ import { EnvironmentProviders, Provider, inject, provideAppInitializer } from '@
 
 import { environment } from '../environments/environment';
 import { AppSettings, APP_SETTINGS } from './core/config/app-settings';
+import { BackendStatusService } from './core/http/backend-status.service';
 import { installInputPolicy } from './shared/presentation/input-policy-listener';
 import { BrowserSessionStore } from './features/auth/data/browser-session.store';
 import { HttpAuthRepository } from './features/auth/data/http-auth.repository';
@@ -125,6 +126,10 @@ export const appProviders: (Provider | EnvironmentProviders)[] = [
   // Global text policy: emojis and leading spaces never reach a form, and `data-policy` narrows a field.
   provideAppInitializer(() => {
     installInputPolicy(document);
+  }),
+  // Backend health: the first check runs at startup, then the status service keeps its own schedule.
+  provideAppInitializer(() => {
+    inject(BackendStatusService).start();
   }),
   {
     provide: APP_SETTINGS,
