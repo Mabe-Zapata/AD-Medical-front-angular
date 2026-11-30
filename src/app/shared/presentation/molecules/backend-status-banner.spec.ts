@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { APP_SETTINGS } from '../../../core/config/app-settings';
 import { BackendStatusService } from '../../../core/http/backend-status.service';
+import { ReadOnlyState } from '../../../core/http/read-only.state';
 import { BackendStatusBannerComponent } from './backend-status-banner';
 
 const healthUrl = new URL('/health/dependencies', location.origin).href;
@@ -56,5 +57,27 @@ describe('BackendStatusBannerComponent', () => {
     await steady;
     fixture.detectChanges();
     expect(text()).not.toContain(recoveredText);
+  });
+
+  it('names Supabase as the read source while in read-only mode', async () => {
+    const fixture = TestBed.createComponent(BackendStatusBannerComponent);
+    const degraded = service.poll();
+    controller.expectOne(healthUrl).flush({ status: 'degraded', checks: { sql: 'up', supabase: 'up', mongo: 'up' } });
+    await degraded;
+    TestBed.inject(ReadOnlyState).enter();
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Lecturas desde Supabase (réplica de lectura).');
+  });
+
+  it('names MongoDB Atlas as the read source when Supabase is down', async () => {
+    const fixture = TestBed.createComponent(BackendStatusBannerComponent);
+    const degraded = service.poll();
+    controller.expectOne(healthUrl).flush({ status: 'degraded', checks: { sql: 'up', supabase: 'down', mongo: 'up' } });
+    await degraded;
+    TestBed.inject(ReadOnlyState).enter();
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Lecturas desde MongoDB Atlas.');
   });
 });
