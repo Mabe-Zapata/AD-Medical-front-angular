@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { authInterceptor } from './app.interceptor';
 import { APP_SETTINGS } from './core/config/app-settings';
+import { ReadOnlyState } from './core/http/read-only.state';
 import { Session } from './features/auth/domain/entities/session';
 import { SessionState } from './features/auth/presentation/session.state';
 
@@ -30,6 +31,30 @@ describe('authInterceptor', () => {
   });
 
   afterEach(() => controller.verify());
+
+  it('turns read-only mode on for a READ_ONLY_MODE 503 and off on the next answer', async () => {
+    const readOnly = TestBed.inject(ReadOnlyState);
+    const failed = firstValueFrom(http.get('/api/v1/knowledge/analytes')).catch(() => null);
+    controller
+      .expectOne('/api/v1/knowledge/analytes')
+      .flush({ code: 'READ_ONLY_MODE' }, { status: 503, statusText: 'Service Unavailable' });
+    await failed;
+    expect(readOnly.active()).toBe(true);
+
+    const answered = firstValueFrom(http.get('/api/v1/knowledge/analytes'));
+    controller.expectOne('/api/v1/knowledge/analytes').flush({});
+    await answered;
+    expect(readOnly.active()).toBe(false);
+  });
+
+  it('a 503 without the read-only code does not turn the notice on', async () => {
+    const failed = firstValueFrom(http.get('/api/v1/knowledge/analytes')).catch(() => null);
+    controller
+      .expectOne('/api/v1/knowledge/analytes')
+      .flush({ code: 'DEPENDENCY_UNAVAILABLE' }, { status: 503, statusText: 'Service Unavailable' });
+    await failed;
+    expect(TestBed.inject(ReadOnlyState).active()).toBe(false);
+  });
 
   it('adds the bearer token to API calls', () => {
     void firstValueFrom(http.get('/api/v1/knowledge/analytes'));
