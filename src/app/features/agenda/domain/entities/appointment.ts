@@ -131,6 +131,14 @@ export function canOpenConsultation(
 }
 
 /**
+ * A completed appointment lets its doctor read the diagnosis registered when it was closed.
+ * The patient is needed to find that consultation in the clinical history.
+ */
+export function canViewDiagnosis(appointment: Pick<AgendaAppointment, 'status' | 'patient'>): boolean {
+  return appointment.status === 'COMPLETADA' && appointment.patient !== null;
+}
+
+/**
  * A confirmed appointment whose slot has started can be marked as a no-show by its doctor. Once
  * marked it is final, so the consultation action stops being offered for it.
  */
