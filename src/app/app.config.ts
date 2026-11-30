@@ -5,12 +5,13 @@ import { provideRouter } from '@angular/router';
 import { authInterceptor } from './app.interceptor';
 import { appProviders } from './app.providers';
 import { routes } from './app.routes';
+import { retryReadsInterceptor } from './core/http/retry-reads.interceptor';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes),
-    provideHttpClient(withFetch(), withInterceptors([authInterceptor])),
+    provideHttpClient(withFetch(), withInterceptors([authInterceptor, retryReadsInterceptor])),
     ...appProviders,
   ],
 };

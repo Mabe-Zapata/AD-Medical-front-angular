@@ -6,6 +6,10 @@
       "destination": "https://medilo-backend.duckdns.org/api/:path*"
     },
     {
+      "source": "/health/:path*",
+      "destination": "https://medilo-backend.duckdns.org/health/:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
