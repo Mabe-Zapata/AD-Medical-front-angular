@@ -24,9 +24,12 @@ import {
   canMarkNoShow,
   canMarkSampleOutcome,
   canOpenConsultation,
+  canViewDiagnosis,
   DoctorCancellationCode,
   isAppointmentElapsed,
 } from '../../domain/entities/appointment';
+import { PastConsultation } from '../../../historia/domain/entities/historia';
+import { ListPastConsultations } from '../../../historia/domain/usecases/historia-usecases';
 import { CancelDoctorAppointment } from '../../domain/usecases/cancel-appointment';
 import { SessionState } from '../../../auth/presentation/session.state';
 import { ListAgenda } from '../../domain/usecases/list-agenda';
@@ -227,7 +230,12 @@ const BRAND = '#c2410c';
                             No asistió
                           </button>
                         }
-                        @if (!canOpenConsultation(appointment) && !canCancel(appointment) && !canMarkNoShow(appointment) && !canMarkSample(appointment)) {
+                        @if (canViewDiagnosis(appointment)) {
+                          <button class="btn btn--small" type="button" (click)="openDiagnosisModal(appointment)">
+                            Ver diagnóstico
+                          </button>
+                        }
+                        @if (!canOpenConsultation(appointment) && !canCancel(appointment) && !canMarkNoShow(appointment) && !canMarkSample(appointment) && !canViewDiagnosis(appointment)) {
                           <span class="muted small">—</span>
                         }
                       </div>
@@ -326,6 +334,37 @@ const BRAND = '#c2410c';
         </app-modal>
       }
 
+      <!-- Diagnosis modal (read only) -->
+      @if (diagnosisTarget(); as target) {
+        <app-modal
+          tag="Consulta completada"
+          headline="Diagnóstico de la consulta"
+          [centered]="true"
+          (closed)="closeDiagnosisModal()"
+        >
+          <p class="muted">
+            Paciente <strong>{{ target.patient?.name ?? 'Paciente' }}</strong> ·
+            <strong>{{ dateOf(target.startUtc) }}</strong> ·
+            {{ timeRangeOf(target.startUtc, target.endUtc) }}
+          </p>
+          @if (diagnosisLoading()) {
+            <p class="muted">Cargando diagnóstico…</p>
+          } @else if (diagnosisError(); as err) {
+            <app-banner tone="danger">{{ err }}</app-banner>
+          } @else if (diagnosisRecord(); as record) {
+            <p><strong>Diagnóstico:</strong> {{ record.diagnosis ?? '—' }}</p>
+            @if (record.treatment) {
+              <p><strong>Plan de tratamiento:</strong> {{ record.treatment }}</p>
+            }
+          } @else {
+            <p class="muted">No hay una consulta registrada para esta cita.</p>
+          }
+          <div class="row" style="margin-top: 8px;">
+            <button class="btn btn--ghost" type="button" (click)="closeDiagnosisModal()">Cerrar</button>
+          </div>
+        </app-modal>
+      }
+
       <!-- Cancel modal -->
       @if (cancellingTarget(); as target) {
         <app-modal
@@ -417,6 +456,7 @@ export class AgendaPage {
   private readonly listAgenda = inject(ListAgenda);
   private readonly cancelDoctorAppointment = inject(CancelDoctorAppointment);
   private readonly openConsultationUsecase = inject(OpenConsultation);
+  private readonly listPastConsultations = inject(ListPastConsultations);
   private readonly markNoShowUsecase = inject(MarkNoShow);
   private readonly markSampleOutcomeUsecase = inject(MarkSampleOutcome);
   private readonly session = inject(SessionState);
@@ -437,6 +477,12 @@ export class AgendaPage {
   protected readonly treatmentValidationError = signal<string | null>(null);
   protected readonly consultationError = signal<string | null>(null);
   protected readonly submittingConsultation = signal(false);
+
+  // Diagnosis modal state (read only)
+  protected readonly diagnosisTarget = signal<AgendaAppointment | null>(null);
+  protected readonly diagnosisLoading = signal(false);
+  protected readonly diagnosisRecord = signal<PastConsultation | null>(null);
+  protected readonly diagnosisError = signal<string | null>(null);
 
   // Cancel modal state
   protected readonly cancellingTarget = signal<AgendaAppointment | null>(null);
@@ -506,6 +552,10 @@ export class AgendaPage {
     return !this.isLaboratory() && canOpenConsultation(appointment);
   }
 
+  protected canViewDiagnosis(appointment: AgendaAppointment): boolean {
+    return !this.isLaboratory() && canViewDiagnosis(appointment);
+  }
+
   protected canMarkSample(appointment: AgendaAppointment): boolean {
     return this.isLaboratory() && canMarkSampleOutcome(appointment);
   }
@@ -545,6 +595,27 @@ export class AgendaPage {
     } catch (error) {
       this.notice.set(describeError(error).message);
     }
+  }
+
+  /** Read only: the diagnosis of this completed appointment, found in the patient's consultations. */
+  protected async openDiagnosisModal(target: AgendaAppointment): Promise<void> {
+    if (!target.patient) return;
+    this.diagnosisTarget.set(target);
+    this.diagnosisRecord.set(null);
+    this.diagnosisError.set(null);
+    this.diagnosisLoading.set(true);
+    try {
+      const items = await this.listPastConsultations.execute(target.patient.id);
+      this.diagnosisRecord.set(items.find((item) => item.appointmentId === target.id) ?? null);
+    } catch (error) {
+      this.diagnosisError.set(describeError(error).message);
+    } finally {
+      this.diagnosisLoading.set(false);
+    }
+  }
+
+  protected closeDiagnosisModal(): void {
+    this.diagnosisTarget.set(null);
   }
 
   /** Irreversible: the patient did not come. Confirmed first, then the list reloads. */

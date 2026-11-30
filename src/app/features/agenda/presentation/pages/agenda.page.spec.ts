@@ -19,7 +19,23 @@ import { MarkNoShow } from '../../domain/usecases/mark-no-show';
 import { MarkSampleOutcome } from '../../domain/usecases/mark-sample-outcome';
 import { SessionState } from '../../../auth/presentation/session.state';
 import { OpenConsultation } from '../../domain/usecases/open-consultation';
+import { PastConsultation } from '../../../historia/domain/entities/historia';
+import { ListPastConsultations } from '../../../historia/domain/usecases/historia-usecases';
 import { AgendaPage } from './agenda.page';
+
+class FakeListPastConsultations {
+  calls: string[] = [];
+  items: PastConsultation[] = [];
+  errorToThrow: unknown = null;
+
+  async execute(patientId: string): Promise<readonly PastConsultation[]> {
+    this.calls.push(patientId);
+    if (this.errorToThrow) {
+      throw this.errorToThrow;
+    }
+    return this.items;
+  }
+}
 
 class FakeListAgenda {
   calls: ListAgendaFilter[] = [];
@@ -71,6 +87,7 @@ describe('AgendaPage', () => {
   let fakeListAgenda: FakeListAgenda;
   let fakeCancelAppointment: FakeCancelDoctorAppointment;
   let fakeOpenConsultation: FakeOpenConsultation;
+  let fakeListPast: FakeListPastConsultations;
   let fakeMarkNoShow: { execute: ReturnType<typeof vi.fn> };
   let fixture: ComponentFixture<AgendaPage>;
   let el: HTMLElement;
@@ -125,6 +142,7 @@ describe('AgendaPage', () => {
     fakeListAgenda = new FakeListAgenda();
     fakeCancelAppointment = new FakeCancelDoctorAppointment();
     fakeOpenConsultation = new FakeOpenConsultation();
+    fakeListPast = new FakeListPastConsultations();
     fakeMarkNoShow = { execute: vi.fn(async () => undefined) };
 
     TestBed.configureTestingModule({
@@ -135,6 +153,7 @@ describe('AgendaPage', () => {
         { provide: CancelDoctorAppointment, useValue: fakeCancelAppointment },
         { provide: OpenConsultation, useValue: fakeOpenConsultation },
         { provide: MarkNoShow, useValue: fakeMarkNoShow },
+        { provide: ListPastConsultations, useValue: fakeListPast },
         { provide: MarkSampleOutcome, useValue: { execute: async () => undefined } },
         { provide: SessionState, useValue: { hasRole: () => false } },
       ],
@@ -467,6 +486,75 @@ describe('AgendaPage', () => {
 
       const modal = el.querySelector('app-modal');
       expect(modal!.textContent).toContain('No tenés permiso');
+    });
+  });
+
+  describe('View diagnosis of a completed appointment', () => {
+    const completedConsultation: PastConsultation = {
+      id: 'c-1',
+      appointmentId: 'apt-3',
+      startedAt: '2026-11-02T14:30:00Z',
+      endedAt: '2026-11-02T15:00:00Z',
+      diagnosis: 'Faringitis aguda',
+      treatment: 'Reposo y analgésico',
+      doctorName: 'Ana Ortiz',
+      doctorRegistration: 'MP-123',
+    };
+
+    function diagnosisButton(rowIndex: number): HTMLButtonElement | undefined {
+      const buttons = Array.from(el.querySelectorAll('tbody tr')[rowIndex].querySelectorAll('button'));
+      return buttons.find((b) => b.textContent?.includes('Ver diagnóstico')) as HTMLButtonElement | undefined;
+    }
+
+    async function flush(): Promise<void> {
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      fixture.detectChanges();
+    }
+
+    it('offers "Ver diagnóstico" only for COMPLETADA appointments', async () => {
+      await createComponent();
+
+      expect(diagnosisButton(2)).toBeDefined(); // apt-3 COMPLETADA
+      expect(diagnosisButton(0)).toBeUndefined(); // apt-1 CONFIRMADA
+      expect(diagnosisButton(3)).toBeUndefined(); // apt-4 CANCELADA
+    });
+
+    it('shows the diagnosis and treatment of that appointment in a read-only modal', async () => {
+      fakeListPast.items = [
+        completedConsultation,
+        { ...completedConsultation, id: 'c-2', appointmentId: 'apt-other', diagnosis: 'Otro caso' },
+      ];
+      await createComponent();
+
+      diagnosisButton(2)!.click();
+      await flush();
+
+      expect(fakeListPast.calls).toEqual(['p-2']);
+      const modal = el.querySelector('app-modal');
+      expect(modal!.textContent).toContain('Faringitis aguda');
+      expect(modal!.textContent).toContain('Reposo y analgésico');
+      expect(modal!.textContent).not.toContain('Otro caso');
+      expect(modal!.querySelector('form')).toBeNull();
+    });
+
+    it('says there is no consultation when the patient has none for that appointment', async () => {
+      fakeListPast.items = [];
+      await createComponent();
+
+      diagnosisButton(2)!.click();
+      await flush();
+
+      expect(el.querySelector('app-modal')!.textContent).toContain('No hay una consulta registrada para esta cita.');
+    });
+
+    it('shows the error inside the modal when the history cannot be read', async () => {
+      fakeListPast.errorToThrow = new Error('API failure');
+      await createComponent();
+
+      diagnosisButton(2)!.click();
+      await flush();
+
+      expect(el.querySelector('app-modal app-banner')).not.toBeNull();
     });
   });
 
