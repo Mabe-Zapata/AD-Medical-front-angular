@@ -1,6 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
+import { ContingencyModeService } from '../../../../core/http/contingency-mode.service';
 import { formatBranchDate, formatBranchTimeRange } from '../../../../core/time/branch-time';
 import { describeError } from '../../../../shared/presentation/error-message';
 import { BannerComponent } from '../../../../shared/presentation/atoms/banner';
@@ -19,6 +28,7 @@ import {
   WorkBlock,
   LaboratoryStaff,
 } from '../../domain/entities/work-hours';
+import { ContingencyDoctorHours } from '../../domain/ports/work-hours.repository';
 import { mondayOf, weekProblem } from '../../domain/policies/work-hours-policy';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -31,12 +41,15 @@ import {
   GenerateWeek,
   GetDoctorWorkHours,
   ListConsultorios,
+  ListContingencySchedules,
   ListDoctors,
   ProposeWeek,
   GenerateLaboratoryWeek,
   ListLaboratorists,
   ProposeLaboratoryWeek,
 } from '../../domain/usecases/work-hours-usecases';
+
+const CONTINGENCY_NOTICE = 'datos de respaldo, pueden no estar al día';
 
 const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
   MANANA: 'Toma de muestras (mañana)',
@@ -122,6 +135,7 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
         </p>
       </app-page-header>
 
+      @if (!contingency.active()) {
       <section class="card stack">
         <h2>1. Elige médico y semana</h2>
         @if (listError(); as message) {
@@ -349,6 +363,33 @@ const WINDOW_NAMES: Record<ProposedSlot['window'], string> = {
           }
         </section>
       }
+      }
+
+      @if (contingency.active()) {
+        <section class="card stack" aria-labelledby="contingency-hours-title">
+          <h2 id="contingency-hours-title">Horarios de los médicos hoy</h2>
+          <app-banner tone="warning">{{ contingencyNotice }}</app-banner>
+          @if (listError(); as message) {
+            <app-banner tone="danger">{{ message }}</app-banner>
+          }
+          @for (doctor of contingencyDoctors(); track doctor.doctorId) {
+            <div class="stack">
+              <h3>{{ doctor.name }}</h3>
+              <p class="muted small">Desde el {{ dateLabel(doctor.effectiveFrom) }} aplica el horario que sigue.</p>
+              @for (row of dayRows(doctor.blocks); track row.day) {
+                <div class="day-row">
+                  <strong>{{ row.day }}</strong>
+                  <span>{{ row.ranges }}</span>
+                </div>
+              } @empty {
+                <p class="muted">Sin horas de atención.</p>
+              }
+            </div>
+          } @empty {
+            <p class="muted">No hay médicos con horario vigente hoy.</p>
+          }
+        </section>
+      }
     </div>
   `,
 })
@@ -367,6 +408,10 @@ export class WeeklyPlanningPage {
   private readonly listLaboratorists = inject(ListLaboratorists);
   private readonly proposeLaboratoryWeek = inject(ProposeLaboratoryWeek);
   private readonly generateLaboratoryWeek = inject(GenerateLaboratoryWeek);
+  private readonly listContingency = inject(ListContingencySchedules);
+  protected readonly contingency = inject(ContingencyModeService);
+  protected readonly contingencyNotice = CONTINGENCY_NOTICE;
+  protected readonly contingencyDoctors = signal<ContingencyDoctorHours[]>([]);
 
   protected readonly doctors = signal<DoctorOption[]>([]);
   protected readonly doctorOptions = computed(() => this.doctors().map((doctor) => ({ value: doctor.id, label: doctor.name })));
@@ -431,19 +476,41 @@ export class WeeklyPlanningPage {
 
   constructor() {
     void this.loadLists();
+    // Reloads when Azure SQL goes down or comes back, so the page switches mode on its own.
+    let started = false;
+    effect(() => {
+      this.contingency.sqlDown();
+      untracked(() => {
+        if (started) void this.loadLists();
+        started = true;
+      });
+    });
   }
 
+  /** Primary lists first; a read-only or SQL-down answer switches to the read-only view instead. */
   protected async loadLists(): Promise<void> {
     this.listError.set(null);
+    if (this.contingency.sqlDown()) return this.loadContingency();
     try {
       const [doctors, offices, laboratorists] = await Promise.all([
         this.listDoctors.execute(),
         this.listConsultorios.execute(),
         this.listLaboratorists.execute(),
       ]);
+      this.contingency.primaryReadSucceeded();
       this.doctors.set(doctors);
       this.offices.set(offices);
       this.laboratorists.set(laboratorists);
+    } catch (error) {
+      if (this.contingency.primaryReadFailed(error)) return this.loadContingency();
+      this.listError.set(describeError(error).message);
+    }
+  }
+
+  private async loadContingency(): Promise<void> {
+    this.listError.set(null);
+    try {
+      this.contingencyDoctors.set(await this.listContingency.execute());
     } catch (error) {
       this.listError.set(describeError(error).message);
     }
@@ -477,6 +544,7 @@ export class WeeklyPlanningPage {
   }
 
   protected async preview(): Promise<void> {
+    if (this.contingency.active()) return;
     this.previewing.set(true);
     this.previewError.set(null);
     this.result.set(null);
@@ -500,6 +568,7 @@ export class WeeklyPlanningPage {
   }
 
   protected async generate(): Promise<void> {
+    if (this.contingency.active()) return;
     this.generating.set(true);
     this.generateError.set(null);
     try {

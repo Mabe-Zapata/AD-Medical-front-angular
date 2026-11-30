@@ -9,6 +9,15 @@ import {
   WorkBlock,
 } from '../entities/work-hours';
 
+/** A doctor's work blocks in force today, read from the replica during an outage (read only). */
+export interface ContingencyDoctorHours {
+  readonly doctorId: string;
+  readonly name: string;
+  /** ISO date (YYYY-MM-DD) from which these blocks apply. */
+  readonly effectiveFrom: string;
+  readonly blocks: readonly WorkBlock[];
+}
+
 /** Port to the work-hours API. Implementations throw `AppError`. */
 export abstract class WorkHoursRepository {
   /** The signed-in doctor's hours: this week's and the ones from next week on. */
@@ -18,6 +27,8 @@ export abstract class WorkHoursRepository {
   /** Changes the hours of the week in progress; hours starting before the cutoff stay as they are. */
   abstract saveCurrentWeekHours(blocks: readonly WorkBlock[]): Promise<DoctorHours>;
   abstract listDoctors(): Promise<DoctorOption[]>;
+  /** The doctors' work blocks in force today, from the read replicas. Read only, used while Azure SQL is down. */
+  abstract listContingencySchedules(): Promise<ContingencyDoctorHours[]>;
   /** What a doctor declared, for the administrator to plan from. */
   abstract getDoctorHours(doctorId: string): Promise<DoctorHours>;
   abstract listConsultorios(): Promise<Consultorio[]>;
