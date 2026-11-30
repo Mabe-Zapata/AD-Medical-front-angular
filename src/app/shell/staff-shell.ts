@@ -13,6 +13,8 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/rou
 import { PERMISSIONS, ROLE_LABELS } from '../features/auth/domain/policies/staff-access';
 import { SessionState } from '../features/auth/presentation/session.state';
 import { ListUsers } from '../features/users/domain/usecases/users-usecases';
+import { READ_ONLY_NOTICE, ReadOnlyState } from '../core/http/read-only.state';
+import { BannerComponent } from '../shared/presentation/atoms/banner';
 import { ChipComponent } from '../shared/presentation/atoms/chip';
 import { LogoComponent } from '../shared/presentation/atoms/logo';
 import { initialsOf } from '../shared/presentation/format';
@@ -24,7 +26,7 @@ import { visibleModules } from './app-modules';
  */
 @Component({
   selector: 'app-staff-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, ChipComponent, LogoComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, BannerComponent, ChipComponent, LogoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(document:click)': 'closeOnOutsideClick($event)',
@@ -81,6 +83,13 @@ import { visibleModules } from './app-modules';
         </div>
         </div>
       </header>
+      @if (readOnly.active()) {
+        <div class="read-only-notice" role="status" aria-live="polite">
+          <app-banner tone="warning">
+            <strong>{{ readOnlyNotice.title }}</strong>. {{ readOnlyNotice.text }}
+          </app-banner>
+        </div>
+      }
       <main class="content">
         <router-outlet />
       </main>
@@ -231,6 +240,8 @@ import { visibleModules } from './app-modules';
 })
 export class StaffShell {
   private readonly session = inject(SessionState);
+  protected readonly readOnly = inject(ReadOnlyState);
+  protected readonly readOnlyNotice = READ_ONLY_NOTICE;
   private readonly router = inject(Router);
   private readonly account = viewChild<ElementRef<HTMLElement>>('account');
 
